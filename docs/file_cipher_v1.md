@@ -40,7 +40,7 @@ The requested output path is created only after all tags and the final record ve
 
 ## Verification
 
-`file_cipher_tests` checks the transform inverse, exact byte recovery for empty, partial-block, and multi-chunk inputs, plus wrong-password, ciphertext and header tampering, final-tag tampering, truncation, trailing data, and existing-output rejection. Run it with `ctest --test-dir build-cipher-v1 -C Release --output-on-failure` after building.
+`file_cipher_tests` checks the transform inverse, exact byte recovery for empty, partial-block, Unicode-named, and multi-chunk inputs, plus wrong-password, ciphertext and header tampering, final-tag tampering, truncation, trailing data, and existing-output rejection. Run it with `ctest --test-dir build-cipher-v1 -C Release --output-on-failure` after building.
 
 `tests/fixtures/v1_sample.ccf` is a fixed compatibility file with the known public password `demo passphrase 2026`. Its corresponding original is `tests/fixtures/v1_sample.bin`. The fixture contains no private data.
 

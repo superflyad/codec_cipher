@@ -52,6 +52,14 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
     target_link_libraries(codec_cipher_desktop PRIVATE Qt6::Widgets Qt6::Concurrent)
     if(WIN32)
         target_link_libraries(codec_cipher_desktop PRIVATE bcrypt)
+        if(TARGET Qt6::QWindowsIntegrationPlugin)
+            add_custom_command(TARGET codec_cipher_desktop POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:codec_cipher_desktop>/platforms"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>"
+                    "$<TARGET_FILE_DIR:codec_cipher_desktop>/platforms"
+            )
+        endif()
     else()
         target_link_libraries(codec_cipher_desktop PRIVATE OpenSSL::Crypto)
     endif()
@@ -60,7 +68,9 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
         MACOSX_BUNDLE ON
     )
     add_test(NAME desktop_smoke COMMAND codec_cipher_desktop --smoke-test)
-    set_tests_properties(desktop_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(NOT WIN32)
+        set_tests_properties(desktop_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
 endif()
 
 add_executable(network_core_tests

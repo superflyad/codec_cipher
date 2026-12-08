@@ -7,8 +7,8 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Versioned `.ccf` v1 format and Windows command-line encrypt/decrypt path.
 - [x] 4D transform with an inverse, authenticated chunk records, and exact byte recovery tests.
 - [x] Initial security evidence and an independent Python/OpenSSL format verifier.
-- [x] Cross-platform AES-GCM backend added for v1 (Windows CNG and OpenSSL; CI validation pending).
-- [x] Initial Qt desktop target and Linux build/smoke gate added (cross-platform validation pending).
+- [x] Cross-platform AES-GCM backend for v1 validated by Windows, macOS, and Ubuntu CI, including the fixed compatibility fixture.
+- [x] Initial Qt desktop target passes Linux CI and a Windows build/smoke test. A Windows UI round trip recovered the exact original bytes.
 - [ ] Complete cross-platform desktop interaction, cancellation, progress, and packaging.
 - [ ] Independent security review and release packaging.
 
@@ -46,7 +46,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 
 ## Immediate work
 
-1. Establish CI on all three operating systems for the current baseline.
-2. Separate the portable file-format logic from the Windows CNG calls and preserve v1 compatibility.
-3. Choose and integrate the portable cryptographic backend, then build a minimal desktop flow.
-4. Expand adversarial testing and request external review before final packaging.
+1. Add automated desktop build and interaction gates on Windows and macOS.
+2. Design the v2 password encoding and memory-hard KDF while preserving v1 decryption.
+3. Add cancellation, bounded progress, crash-safe plaintext handling, and parser fuzzing.
+4. Package and inspect builds on clean systems, then request an independent security review.

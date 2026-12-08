@@ -62,6 +62,15 @@ int main() {
                     "Existing v1 fixture did not recover exactly");
             fs::remove(fixtureOutput);
             const std::string password = "correct horse battery staple example";
+            const fs::path unicodePlain = directory / fs::u8path(u8"file-\u00E9.bin");
+            const fs::path unicodeSealed = directory / fs::u8path(u8"file-\u00E9.ccf");
+            const fs::path unicodeRecovered = directory / fs::u8path(u8"file-\u00E9.recovered");
+            const std::vector<std::uint8_t> unicodeBytes = {0, 1, 2, 0, 255, 128, 42};
+            writeFile(unicodePlain, unicodeBytes);
+            codec_cipher::encryptFile(unicodePlain, unicodeSealed, password);
+            codec_cipher::decryptFile(unicodeSealed, unicodeRecovered, password);
+            require(readFile(unicodeRecovered) == unicodeBytes,
+                    "Unicode-named file did not recover exactly");
             for (const std::size_t size : {std::size_t(0), std::size_t(17),
                                            std::size_t(1024 * 1024 + 31)}) {
                 const fs::path plain = directory / "plain.bin";

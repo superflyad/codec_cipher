@@ -212,9 +212,10 @@ private:
 } // namespace
 
 int main(int argc, char* argv[]) {
+    const bool smokeTest = argc == 2 && std::string(argv[1]) == "--smoke-test";
     QApplication app(argc, argv);
     MainWindow window;
-    if (argc == 2 && std::string(argv[1]) == "--smoke-test") return 0;
+    if (smokeTest) return 0;
     window.show();
     return app.exec();
 }
