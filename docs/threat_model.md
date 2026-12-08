@@ -1,0 +1,34 @@
+# File-encryption threat model
+
+Status: working draft for the cross-platform desktop product. Review this document whenever the file format, password handling, or storage behavior changes.
+
+## Assets and expected protection
+
+The product must keep file contents confidential and detect unauthorized changes to encrypted files. It must recover the exact original bytes with the correct password, reject wrong passwords and damaged files, and avoid replacing an existing output without an explicit decision. The user is responsible for retaining the password and a safe backup.
+
+## Primary adversary
+
+Assume an attacker obtains a copy of a `.ccf` file, knows the source code and format, and can try passwords offline. The attacker may alter, truncate, reorder, or extend encrypted records and send a crafted file to another user for decryption. Their goal is to read plaintext or induce the app to publish unauthenticated plaintext.
+
+The app must not depend on secrecy of the dimensional transform, header layout, executable, or file extension. The attacker can see the `.ccf` header, size, record boundaries, and any filename or metadata exposed by the operating system.
+
+## Other relevant attackers and failures
+
+| Scenario | Current measure | Remaining work |
+| --- | --- | --- |
+| Offline password guessing | Fresh salt per file; PBKDF2-HMAC-SHA256 with 600,000 iterations | Add a reviewed memory-hard KDF in a new format version and a safe password-generation flow. Human passwords remain a weak point. |
+| Ciphertext edits, record reordering, truncation | AES-256-GCM tags, per-record index in associated data, authenticated final record | Cross-platform fixtures and adversarial tests cover selected cases; fuzz the parser and obtain external review. |
+| Nonce reuse | Fresh random salt and nonce prefix per file; increasing record counter | Review random-source and key-lifetime assumptions; keep strict record-count limits. |
+| Existing output or output-link attack | Exclusive temporary creation; no-overwrite publish; owner-only temporary permissions on POSIX | Validate on hostile directories, network filesystems, Windows ACLs, and unexpected filesystem errors. |
+| Crash during decryption | Temporary file removed on ordinary failure | A crash may leave partial plaintext. Design recovery and cleanup before release. |
+| Password exposure | Console echo disabled; desktop password fields masked | Define UTF-8 password encoding in v2; reduce copies and memory lifetime; avoid clipboard, logging, and crash-report exposure. |
+| Compromised endpoint | None | Outside the app's confidentiality guarantee; malware or an administrator with access to process memory can obtain secrets. |
+| Loss of password or original | None | Provide clear product guidance and backup/recovery UX. There is no password recovery backdoor. |
+
+## Trust boundaries
+
+The app trusts the operating system's random generator, filesystem APIs, and the chosen crypto provider (Windows CNG or OpenSSL). It does not trust the contents of an input `.ccf` file, password guesses, output path existence checks, or temporary-file names. The desktop UI must treat paths and passwords as user input and keep expensive work away from the UI thread.
+
+## Release decision
+
+Test passes, apparent randomness, and use of AES-256 are supporting evidence. They cannot certify the complete program. Release requires the gates in [product_roadmap.md](product_roadmap.md), including cross-platform adversarial testing and an independent security review. The 4D transform is a reversible encoding with no claimed cryptographic strength.

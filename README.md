@@ -64,6 +64,8 @@ cmake --build build-desktop --config Release --target codec_cipher_desktop
 
 Install Qt 6 development packages or set `CMAKE_PREFIX_PATH` to your Qt installation before configuring. The desktop target is experimental and has not been packaged for release.
 
+For a pinned dependency set, `vcpkg.json` declares OpenSSL for macOS/Linux and an optional `desktop` feature for Qt. Configure with a vcpkg toolchain, `-DVCPKG_MANIFEST_FEATURES=desktop`, and `-DCODEC_CIPHER_BUILD_DESKTOP=ON` to use it.
+
 ```bash
 cmake -S . -B build
 cmake --build build
@@ -104,6 +106,8 @@ On macOS or Linux, use `./build/codec_cipher encrypt input.bin input.ccf` and `.
 The program prompts for a password (and confirmation while encrypting). Output files must not already exist. Use a long, unique password; losing it means losing access to the file. See [the file format and security notes](docs/file_cipher_v1.md) before relying on this prototype.
 
 For the evidence gathered so far and its limits, see [the security evidence report](docs/security_evidence.md). A separate Python verifier in `tools/verify_ccf.py` can compare a `.ccf` file with a known original using a second AES-GCM implementation.
+
+The [file-encryption threat model](docs/threat_model.md) describes what the app aims to protect and the release work that remains.
 
 Saved objects are written to `saves/` as `.ccobj` files. Generated save files are ignored by Git, while `saves/.gitkeep` preserves the directory.
 

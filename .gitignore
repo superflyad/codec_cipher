@@ -2,6 +2,7 @@
 build/
 Build/
 build-*/
+vcpkg_installed/
 out/
 cmake-build-*/
 CMakeFiles/

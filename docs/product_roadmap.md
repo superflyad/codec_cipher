@@ -33,7 +33,8 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 
 - Run unit, compatibility, and cross-platform round-trip tests in CI.
 - Add parser fuzzing, sanitizer builds, static analysis, and tests for malicious files, symlinks, permission errors, disk-full failures, interruptions, and files much larger than memory.
-- Publish a threat model and complete format specification. Commission an independent cryptographic and implementation review; resolve high-severity findings before release.
+- [x] Publish an initial [threat model](threat_model.md).
+- [ ] Complete the format specification and commission an independent cryptographic and implementation review; resolve high-severity findings before release.
 - State exactly what the dimensional transform does and does not contribute to security. Never use visual randomness or internal complexity scores as proof.
 
 ## Gate 4: release
