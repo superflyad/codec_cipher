@@ -86,16 +86,17 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
             PRE_EXCLUDE_REGEXES "api-ms-.*" "ext-ms-.*"
             POST_EXCLUDE_REGEXES "[/\\\\][Ww][Ii][Nn][Dd][Oo][Ww][Ss][/\\\\][Ss][Yy][Ss][Tt][Ee][Mm]32[/\\\\]"
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-    else()
+    elseif(APPLE)
+        # The preview bundle uses the host's Homebrew Qt and OpenSSL.
+        # Self-contained, signed macOS deployment remains a release gate.
         install(TARGETS codec_cipher_desktop
             BUNDLE DESTINATION .
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-        qt_generate_deploy_app_script(
-            TARGET codec_cipher_desktop
-            OUTPUT_SCRIPT desktop_deploy_script
-            NO_TRANSLATIONS
-        )
-        install(SCRIPT ${desktop_deploy_script})
+    else()
+        # Distro Qt plugins may not have an editable RPATH. This preview archive
+        # relies on the distribution's Qt runtime until a portable bundle exists.
+        install(TARGETS codec_cipher_desktop
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     endif()
     install(FILES LICENSE README.md docs/file_cipher_v1.md docs/threat_model.md
         DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/codec_cipher)

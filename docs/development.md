@@ -55,7 +55,7 @@ The desktop target deliberately uses Qt; the file core uses Windows CNG or OpenS
 
 ## Desktop preview archive
 
-Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, and available dependency notices from vcpkg. On macOS and Linux, Qt's deployment script prepares a preliminary archive. A successful build or archive does not establish a safe public release; see [product_roadmap.md](product_roadmap.md).
+Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, and available dependency notices from vcpkg. The macOS and Linux preview archives currently require Qt 6 and OpenSSL installed on the target system; self-contained packages remain a release gate. A successful build or archive does not establish a safe public release; see [product_roadmap.md](product_roadmap.md).
 
 ## Directory Responsibilities
 
