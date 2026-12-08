@@ -1,18 +1,30 @@
 #pragma once
 
+#include <atomic>
+#include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace codec_cipher {
+
+struct FileOperationOptions {
+    // Invoked on the calling thread after each record. Counts are bytes of the
+    // input file; the total is sampled when the operation begins.
+    std::function<void(std::uint64_t, std::uint64_t)> progress;
+    const std::atomic_bool* cancel = nullptr;
+};
 
 // Version 1 file format: 16-byte 4D transforms inside independently
 // authenticated AES-256-GCM records. Security rests on AES-GCM and the password.
 void encryptFile(const std::filesystem::path& input,
                  const std::filesystem::path& output,
-                 const std::string& password);
+                 const std::string& password,
+                 const FileOperationOptions& options = {});
 
 void decryptFile(const std::filesystem::path& input,
                  const std::filesystem::path& output,
-                 const std::string& password);
+                 const std::string& password,
+                 const FileOperationOptions& options = {});
 
 } // namespace codec_cipher

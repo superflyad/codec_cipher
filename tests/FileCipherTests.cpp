@@ -2,6 +2,7 @@
 #include "FileCipher.h"
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -37,6 +38,17 @@ void expectRejected(Action action, const fs::path& output) {
     try { action(); } catch (const std::exception&) { rejected = true; }
     require(rejected, "Invalid input was accepted");
     require(!fs::exists(output), "A rejected file left an output behind");
+}
+
+template<class Action>
+void expectCancelled(Action action, const fs::path& output) {
+    bool cancelled = false;
+    try { action(); }
+    catch (const std::exception& error) {
+        cancelled = std::string(error.what()) == "Operation cancelled";
+    }
+    require(cancelled, "Operation did not report cancellation");
+    require(!fs::exists(output), "Cancelled operation left an output behind");
 }
 
 int main() {
@@ -95,6 +107,33 @@ int main() {
 
                 if (size > 1024 * 1024) {
                     const fs::path rejected = directory / "rejected.bin";
+                    const fs::path cancelledSealed = directory / "cancelled.ccf";
+                    std::atomic_bool cancelEncrypt{false};
+                    codec_cipher::FileOperationOptions encryptOptions;
+                    encryptOptions.cancel = &cancelEncrypt;
+                    encryptOptions.progress = [&](std::uint64_t done, std::uint64_t total) {
+                        require(done <= total, "Encryption progress exceeded input size");
+                        if (done > 0) cancelEncrypt.store(true);
+                    };
+                    expectCancelled([&] {
+                        codec_cipher::encryptFile(plain, cancelledSealed, password, encryptOptions);
+                    }, cancelledSealed);
+                    std::atomic_bool cancelDecrypt{false};
+                    codec_cipher::FileOperationOptions decryptOptions;
+                    decryptOptions.cancel = &cancelDecrypt;
+                    decryptOptions.progress = [&](std::uint64_t done, std::uint64_t total) {
+                        require(done <= total, "Decryption progress exceeded input size");
+                        if (done > 44) cancelDecrypt.store(true);
+                    };
+                    expectCancelled([&] {
+                        codec_cipher::decryptFile(sealed, rejected, password, decryptOptions);
+                    }, rejected);
+                    for (const auto& entry : fs::directory_iterator(directory)) {
+                        const auto name = entry.path().filename().string();
+                        require(name.rfind("cancelled.ccf.tmp.", 0) != 0 &&
+                                name.rfind("rejected.bin.tmp.", 0) != 0,
+                                "Cancellation left a temporary file");
+                    }
                     expectRejected([&] { codec_cipher::decryptFile(sealed, rejected, "wrong password"); }, rejected);
                     auto encrypted = readFile(sealed);
                     encrypted[48] ^= 0x80; // first ciphertext byte

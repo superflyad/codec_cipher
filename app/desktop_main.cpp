@@ -15,6 +15,7 @@
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMessageBox>
+#include <QMetaObject>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -22,8 +23,10 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <atomic>
 #include <exception>
 #include <filesystem>
+#include <memory>
 #include <string>
 
 namespace {
@@ -90,11 +93,16 @@ public:
         status_->setWordWrap(true);
         stack->addWidget(status_);
         activity_ = new QProgressBar(center);
-        activity_->setRange(0, 0);
+        activity_->setRange(0, 1000);
         activity_->hide();
         stack->addWidget(activity_);
         run_ = new QPushButton("Encrypt file", center);
-        stack->addWidget(run_);
+        cancel_ = new QPushButton("Cancel", center);
+        cancel_->setEnabled(false);
+        auto* actions = new QHBoxLayout();
+        actions->addWidget(run_);
+        actions->addWidget(cancel_);
+        stack->addLayout(actions);
         setCentralWidget(center);
 
         connect(operation_, &QComboBox::currentIndexChanged, this, [this](int index) {
@@ -117,6 +125,13 @@ public:
             if (!chosen.isEmpty()) output_->setText(chosen);
         });
         connect(run_, &QPushButton::clicked, this, [this] { start(); });
+        connect(cancel_, &QPushButton::clicked, this, [this] {
+            if (cancellation_) {
+                cancellation_->store(true);
+                cancel_->setEnabled(false);
+                status_->setText("Cancelling…");
+            }
+        });
     }
 
 protected:
@@ -167,7 +182,11 @@ private:
         password_->clear();
         confirm_->clear();
         busy_ = true;
+        cancellation_ = std::make_shared<std::atomic_bool>(false);
+        const auto cancellation = cancellation_;
         run_->setEnabled(false);
+        cancel_->setEnabled(true);
+        activity_->setValue(0);
         activity_->show();
         status_->setText(encrypt ? "Encrypting…" : "Decrypting…");
 
@@ -176,20 +195,36 @@ private:
             const QString error = watcher->result();
             watcher->deleteLater();
             busy_ = false;
+            cancellation_.reset();
             run_->setEnabled(true);
+            cancel_->setEnabled(false);
             activity_->hide();
             if (error.isEmpty()) {
                 status_->setText(encrypt ? "Encryption complete." : "Decryption complete.");
                 QMessageBox::information(this, "Complete", status_->text());
+            } else if (error == "Operation cancelled") {
+                status_->setText("Cancelled. No output file was saved.");
+                QMessageBox::information(this, "Cancelled", status_->text());
             } else {
                 status_->setText(error);
                 QMessageBox::critical(this, "File operation failed", error);
             }
         });
-        watcher->setFuture(QtConcurrent::run([inputPath, outputPath, password, encrypt]() -> QString {
+        watcher->setFuture(QtConcurrent::run([this, inputPath, outputPath, password,
+                                              encrypt, cancellation]() -> QString {
             try {
-                if (encrypt) codec_cipher::encryptFile(inputPath, outputPath, password);
-                else codec_cipher::decryptFile(inputPath, outputPath, password);
+                codec_cipher::FileOperationOptions options;
+                options.cancel = cancellation.get();
+                options.progress = [this, cancellation](std::uint64_t done, std::uint64_t total) {
+                    QMetaObject::invokeMethod(this, [this, cancellation, done, total] {
+                        if (cancellation_ != cancellation) return;
+                        const auto value = total == 0 ? 1000 :
+                            static_cast<int>(std::min<std::uint64_t>(1000, done * 1000 / total));
+                        activity_->setValue(value);
+                    }, Qt::QueuedConnection);
+                };
+                if (encrypt) codec_cipher::encryptFile(inputPath, outputPath, password, options);
+                else codec_cipher::decryptFile(inputPath, outputPath, password, options);
                 return {};
             } catch (const std::exception& error) {
                 return QString::fromUtf8(error.what());
@@ -206,6 +241,8 @@ private:
     QLabel* status_ = nullptr;
     QProgressBar* activity_ = nullptr;
     QPushButton* run_ = nullptr;
+    QPushButton* cancel_ = nullptr;
+    std::shared_ptr<std::atomic_bool> cancellation_;
     bool busy_ = false;
 };
 

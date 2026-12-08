@@ -380,21 +380,38 @@ void validateRequest(const std::filesystem::path& input,
     if (std::filesystem::exists(output)) throw std::runtime_error("Output already exists");
 }
 
+void checkCancellation(const FileOperationOptions& options) {
+    if (options.cancel && options.cancel->load()) {
+        throw std::runtime_error("Operation cancelled");
+    }
+}
+
+void reportProgress(const FileOperationOptions& options, std::uint64_t done,
+                    std::uint64_t total) {
+    if (options.progress) options.progress(done, total);
+}
+
 } // namespace
 
 void encryptFile(const std::filesystem::path& input,
                  const std::filesystem::path& output,
-                 const std::string& password) {
+                 const std::string& password,
+                 const FileOperationOptions& options) {
     validateRequest(input, output, password);
+    checkCancellation(options);
+    const std::uint64_t total = std::filesystem::file_size(input);
     std::ifstream in(input, std::ios::binary);
     if (!in) throw std::runtime_error("Could not open input file");
     const Header header = newHeader();
     AesGcm cipher(password, header);
     TemporaryOutput out(output);
+    reportProgress(options, 0, total);
     out.write(header.data(), header.size());
     std::vector<std::uint8_t> data(chunkSize);
     std::uint64_t index = 0;
+    std::uint64_t done = 0;
     for (;;) {
+        checkCancellation(options);
         in.read(reinterpret_cast<char*>(data.data()), chunkSize);
         const auto count = in.gcount();
         if (in.bad()) throw std::runtime_error("Could not read input file");
@@ -415,6 +432,8 @@ void encryptFile(const std::filesystem::path& input,
         out.write(length.data(), length.size());
         out.write(data.data(), data.size());
         out.write(tag.data(), tag.size());
+        done += original;
+        reportProgress(options, done, total);
         ++index;
         data.resize(chunkSize);
     }
@@ -424,13 +443,18 @@ void encryptFile(const std::filesystem::path& input,
     const std::array<std::uint8_t, 4> finalLength{};
     out.write(finalLength.data(), finalLength.size());
     out.write(finalTag.data(), finalTag.size());
+    checkCancellation(options);
+    reportProgress(options, total, total);
     out.commit();
 }
 
 void decryptFile(const std::filesystem::path& input,
                  const std::filesystem::path& output,
-                 const std::string& password) {
+                 const std::string& password,
+                 const FileOperationOptions& options) {
     validateRequest(input, output, password);
+    checkCancellation(options);
+    const std::uint64_t total = std::filesystem::file_size(input);
     std::ifstream in(input, std::ios::binary);
     if (!in) throw std::runtime_error("Could not open input file");
     Header header{};
@@ -438,8 +462,11 @@ void decryptFile(const std::filesystem::path& input,
     validateHeader(header);
     AesGcm cipher(password, header);
     TemporaryOutput out(output);
+    reportProgress(options, 0, total);
     std::uint64_t index = 0;
+    std::uint64_t done = headerSize;
     for (;;) {
+        checkCancellation(options);
         std::array<std::uint8_t, 4> length{};
         readExact(in, length.data(), length.size());
         const std::uint32_t original = get32(length.data());
@@ -453,10 +480,13 @@ void decryptFile(const std::filesystem::path& input,
         if (padded) readExact(in, data.data(), data.size());
         readExact(in, tag.data(), tag.size());
         cipher.record(false, header, static_cast<std::uint32_t>(index), original, data, tag);
+        done += length.size() + padded + tag.size();
         if (original == 0) {
             if (in.peek() != std::char_traits<char>::eof() || in.bad()) {
                 throw std::runtime_error("Trailing data after final record");
             }
+            checkCancellation(options);
+            reportProgress(options, total, total);
             out.commit();
             return;
         }
@@ -467,6 +497,7 @@ void decryptFile(const std::filesystem::path& input,
             if (data[i] != 0) throw std::runtime_error("Invalid dimensional padding");
         }
         out.write(data.data(), original);
+        reportProgress(options, done, total);
         ++index;
     }
 }

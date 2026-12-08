@@ -10,7 +10,8 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Cross-platform AES-GCM backend for v1 validated by Windows, macOS, and Ubuntu CI, including the fixed compatibility fixture.
 - [x] Initial Qt desktop target passes Linux CI and a Windows build/smoke test. A Windows UI round trip recovered the exact original bytes.
 - [x] Preliminary Windows ZIP package built and smoke tested after extraction; release packaging remains open.
-- [ ] Complete cross-platform desktop interaction, cancellation, progress, and packaging.
+- [x] Record-level progress and cooperative cancellation in the core and desktop UI; cancellation removes its temporary file on ordinary exit.
+- [ ] Complete cross-platform desktop interaction and packaging; validate cancellation and progress on every supported system.
 - [ ] Independent security review and release packaging.
 
 ## Gate 1: portable and compatible core

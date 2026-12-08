@@ -44,4 +44,6 @@ The requested output path is created only after all tags and the final record ve
 
 `tests/fixtures/v1_sample.ccf` is a fixed compatibility file with the known public password `demo passphrase 2026`. Its corresponding original is `tests/fixtures/v1_sample.bin`. The fixture contains no private data.
 
+The file API accepts an optional progress callback and cooperative cancellation flag. Progress is reported after each authenticated record in input bytes. Cancellation throws `Operation cancelled` and removes the temporary output on ordinary exit; it does not solve the crash-remnant risk described in the threat model. Neither option changes the v1 on-disk format.
+
 The optional [`tools/verify_ccf.py`](../tools/verify_ccf.py) reads the format with Python's `cryptography` package instead of Windows CNG and compares decrypted bytes directly with a known original. Run `python tools/verify_ccf.py encrypted.ccf original.bin`; it prompts for the password and writes no plaintext file. This checks interoperability, not resistance to attacks. The verifier currently accepts ASCII passwords so its password bytes match the Windows CLI on every console code page.
