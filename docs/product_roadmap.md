@@ -7,7 +7,8 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Versioned `.ccf` v1 format and Windows command-line encrypt/decrypt path.
 - [x] 4D transform with an inverse, authenticated chunk records, and exact byte recovery tests.
 - [x] Initial security evidence and an independent Python/OpenSSL format verifier.
-- [ ] Cross-platform encryption backend and desktop interface.
+- [x] Cross-platform AES-GCM backend added for v1 (Windows CNG and OpenSSL; CI validation pending).
+- [ ] Cross-platform desktop interface.
 - [ ] Independent security review and release packaging.
 
 ## Gate 1: portable and compatible core

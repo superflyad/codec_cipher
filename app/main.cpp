@@ -15,6 +15,9 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <termios.h>
+#include <unistd.h>
 #endif
 
 namespace {
@@ -35,12 +38,27 @@ std::string readPassword(const char* prompt) {
     if (console && !SetConsoleMode(input, original & ~ENABLE_ECHO_INPUT)) {
         throw std::runtime_error("Could not hide password input");
     }
+#else
+    termios original{};
+    const bool console = isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &original) == 0;
+    if (console) {
+        termios hidden = original;
+        hidden.c_lflag &= ~ECHO;
+        if (tcsetattr(STDIN_FILENO, TCSANOW, &hidden) != 0) {
+            throw std::runtime_error("Could not hide password input");
+        }
+    }
 #endif
     std::string password;
     std::getline(std::cin, password);
 #ifdef _WIN32
     if (console) {
         SetConsoleMode(input, original);
+        std::cerr << '\n';
+    }
+#else
+    if (console) {
+        tcsetattr(STDIN_FILENO, TCSANOW, &original);
         std::cerr << '\n';
     }
 #endif

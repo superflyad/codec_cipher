@@ -1,6 +1,6 @@
 # Project Codec Cipher: file format v1
 
-This is the first arbitrary-file prototype for conventional Windows computers. It handles bytes, including empty files and files larger than one chunk, without interpreting their file type. It is an experiment, not an audited encryption product.
+This is the first arbitrary-file prototype for conventional Windows, macOS, and Linux computers. It handles bytes, including empty files and files larger than one chunk, without interpreting their file type. It is an experiment, not an audited encryption product.
 
 See [the current security evidence](security_evidence.md) for verification results and outstanding work.
 
@@ -8,7 +8,7 @@ See [the current security evidence](security_evidence.md) for verification resul
 
 Each 16-byte block maps to the 16 vertices of a four-dimensional hypercube. Vertex index `0..15` is its four-bit coordinate. For each of four axes, an edge copies a low-side byte into its high-side neighbor with XOR. The inverse runs the axes backward. A partial final block inside a record is zero-padded to 16 bytes; the authenticated record length restores the exact byte count.
 
-This transform is public, linear, and reversible. It is **not** claimed to add cryptographic security. AES-256-GCM, supplied by Windows CNG, encrypts and authenticates the transformed bytes. A fresh 16-byte random salt and 8-byte random nonce prefix are generated for every file. PBKDF2-HMAC-SHA256 with 600,000 iterations derives the 256-bit AES key from the password and salt. Each record uses a distinct 96-bit nonce consisting of the prefix and a 32-bit record index. The full header, index, original record length, and final-record marker are authenticated as associated data. Tags are 16 bytes.
+This transform is public, linear, and reversible. It is **not** claimed to add cryptographic security. AES-256-GCM, supplied by Windows CNG or OpenSSL, encrypts and authenticates the transformed bytes. A fresh 16-byte random salt and 8-byte random nonce prefix are generated for every file. PBKDF2-HMAC-SHA256 with 600,000 iterations derives the 256-bit AES key from the password and salt. Each record uses a distinct 96-bit nonce consisting of the prefix and a 32-bit record index. The full header, index, original record length, and final-record marker are authenticated as associated data. Tags are 16 bytes.
 
 ## Binary layout
 

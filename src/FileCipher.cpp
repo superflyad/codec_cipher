@@ -8,6 +8,7 @@
 #include <cstring>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -16,11 +17,14 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
+#else
+#include <openssl/crypto.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 #endif
 
 namespace codec_cipher {
 
-#ifdef _WIN32
 namespace {
 
 constexpr std::size_t headerSize = 44;
@@ -29,11 +33,13 @@ constexpr std::uint32_t iterations = 600000;
 constexpr std::size_t tagSize = 16;
 using Header = std::array<std::uint8_t, headerSize>;
 
+#ifdef _WIN32
 void checked(NTSTATUS status, const char* operation) {
     if (!BCRYPT_SUCCESS(status)) {
         throw std::runtime_error(operation);
     }
 }
+#endif
 
 void put32(std::uint8_t* p, std::uint32_t n) {
     for (unsigned i = 0; i < 4; ++i) p[i] = static_cast<std::uint8_t>(n >> (8 * i));
@@ -46,13 +52,20 @@ std::uint32_t get32(const std::uint8_t* p) {
 }
 
 void randomBytes(std::uint8_t* bytes, std::size_t count) {
+#ifdef _WIN32
     checked(BCryptGenRandom(nullptr, bytes, static_cast<ULONG>(count),
                             BCRYPT_USE_SYSTEM_PREFERRED_RNG), "Random generation failed");
+#else
+    if (RAND_bytes(bytes, static_cast<int>(count)) != 1) {
+        throw std::runtime_error("Random generation failed");
+    }
+#endif
 }
 
 class AesGcm {
 public:
     AesGcm(const std::string& password, const Header& header) {
+#ifdef _WIN32
         BCRYPT_ALG_HANDLE prf = nullptr;
         checked(BCryptOpenAlgorithmProvider(&prf, BCRYPT_SHA256_ALGORITHM, nullptr,
                                             BCRYPT_ALG_HANDLE_HMAC_FLAG), "SHA-256 provider failed");
@@ -97,6 +110,13 @@ public:
             cleanup();
             throw;
         }
+#else
+        if (PKCS5_PBKDF2_HMAC(password.data(), static_cast<int>(password.size()),
+                header.data() + 20, 16, iterations, EVP_sha256(),
+                static_cast<int>(secret_.size()), secret_.data()) != 1) {
+            throw std::runtime_error("Password derivation failed");
+        }
+#endif
     }
 
     ~AesGcm() { cleanup(); }
@@ -114,6 +134,7 @@ public:
         put32(aad.data() + headerSize, index);
         put32(aad.data() + headerSize + 4, originalLength);
         aad.back() = originalLength == 0 ? 1 : 0;
+#ifdef _WIN32
         BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO auth;
         BCRYPT_INIT_AUTH_MODE_INFO(auth);
         auth.pbNonce = nonce.data();
@@ -134,19 +155,72 @@ public:
                                      "Authentication failed (wrong password or damaged file)");
         }
         if (written != size) throw std::runtime_error("Unexpected AES-GCM output size");
+#else
+        using Context = std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>;
+        Context context(EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free);
+        if (!context) throw std::runtime_error("AES-GCM context creation failed");
+        std::uint8_t dummy = 0;
+        std::uint8_t* buffer = data.empty() ? &dummy : data.data();
+        int written = 0;
+        int finalWritten = 0;
+        const int size = static_cast<int>(data.size());
+        const int aadSize = static_cast<int>(aad.size());
+        bool good = false;
+        if (encrypt) {
+            good = EVP_EncryptInit_ex(context.get(), EVP_aes_256_gcm(), nullptr,
+                                     nullptr, nullptr) == 1 &&
+                   EVP_CIPHER_CTX_ctrl(context.get(), EVP_CTRL_GCM_SET_IVLEN,
+                                       static_cast<int>(nonce.size()), nullptr) == 1 &&
+                   EVP_EncryptInit_ex(context.get(), nullptr, nullptr,
+                                      secret_.data(), nonce.data()) == 1 &&
+                   EVP_EncryptUpdate(context.get(), nullptr, &written,
+                                     aad.data(), aadSize) == 1 &&
+                   EVP_EncryptUpdate(context.get(), buffer, &written,
+                                     buffer, size) == 1 && written == size &&
+                   EVP_EncryptFinal_ex(context.get(), &dummy, &finalWritten) == 1 &&
+                   finalWritten == 0 &&
+                   EVP_CIPHER_CTX_ctrl(context.get(), EVP_CTRL_GCM_GET_TAG,
+                                       static_cast<int>(tag.size()), tag.data()) == 1;
+        } else {
+            good = EVP_DecryptInit_ex(context.get(), EVP_aes_256_gcm(), nullptr,
+                                     nullptr, nullptr) == 1 &&
+                   EVP_CIPHER_CTX_ctrl(context.get(), EVP_CTRL_GCM_SET_IVLEN,
+                                       static_cast<int>(nonce.size()), nullptr) == 1 &&
+                   EVP_DecryptInit_ex(context.get(), nullptr, nullptr,
+                                      secret_.data(), nonce.data()) == 1 &&
+                   EVP_DecryptUpdate(context.get(), nullptr, &written,
+                                     aad.data(), aadSize) == 1 &&
+                   EVP_DecryptUpdate(context.get(), buffer, &written,
+                                     buffer, size) == 1 && written == size &&
+                   EVP_CIPHER_CTX_ctrl(context.get(), EVP_CTRL_GCM_SET_TAG,
+                                       static_cast<int>(tag.size()), tag.data()) == 1 &&
+                   EVP_DecryptFinal_ex(context.get(), &dummy, &finalWritten) == 1 &&
+                   finalWritten == 0;
+        }
+        if (!good) {
+            throw std::runtime_error(encrypt ? "Encryption failed" :
+                                     "Authentication failed (wrong password or damaged file)");
+        }
+#endif
     }
 
 private:
     void cleanup() {
+#ifdef _WIN32
         if (key_) BCryptDestroyKey(key_);
         if (algorithm_) BCryptCloseAlgorithmProvider(algorithm_, 0);
         if (!keyObject_.empty()) SecureZeroMemory(keyObject_.data(), keyObject_.size());
         SecureZeroMemory(secret_.data(), secret_.size());
+#else
+        OPENSSL_cleanse(secret_.data(), secret_.size());
+#endif
     }
+#ifdef _WIN32
     BCRYPT_ALG_HANDLE algorithm_ = nullptr;
     BCRYPT_KEY_HANDLE key_ = nullptr;
-    std::array<std::uint8_t, 32> secret_{};
     std::vector<std::uint8_t> keyObject_;
+#endif
+    std::array<std::uint8_t, 32> secret_{};
 };
 
 Header newHeader() {
@@ -239,7 +313,7 @@ void validateRequest(const std::filesystem::path& input,
                      const std::string& password) {
     if (input.empty() || output.empty()) throw std::invalid_argument("Input and output paths are required");
     if (password.empty()) throw std::invalid_argument("Password cannot be empty");
-    if (password.size() > std::numeric_limits<ULONG>::max()) {
+    if (password.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
         throw std::invalid_argument("Password is too long");
     }
     if (!std::filesystem::is_regular_file(input)) throw std::runtime_error("Input is not a regular file");
@@ -336,14 +410,5 @@ void decryptFile(const std::filesystem::path& input,
         ++index;
     }
 }
-
-#else
-void encryptFile(const std::filesystem::path&, const std::filesystem::path&, const std::string&) {
-    throw std::runtime_error("File encryption currently requires Windows CNG");
-}
-void decryptFile(const std::filesystem::path&, const std::filesystem::path&, const std::string&) {
-    throw std::runtime_error("File decryption currently requires Windows CNG");
-}
-#endif
 
 } // namespace codec_cipher

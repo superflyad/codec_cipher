@@ -49,7 +49,6 @@ int main() {
             codec_cipher::inverseTransform4D(block.data());
             require(block == original, "4D transform failed to invert");
         }
-#ifdef _WIN32
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
         const fs::path directory = fs::temp_directory_path() /
                                    ("codec_cipher_test_" + std::to_string(stamp));
@@ -121,7 +120,6 @@ int main() {
             throw;
         }
         fs::remove_all(directory);
-#endif
         std::cout << "File cipher tests passed\n";
         return 0;
     } catch (const std::exception& error) {
