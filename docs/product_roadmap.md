@@ -8,9 +8,10 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] 4D transform with an inverse, authenticated chunk records, and exact byte recovery tests.
 - [x] Initial security evidence and an independent Python/OpenSSL format verifier.
 - [x] Cross-platform AES-GCM backend for v1 validated by Windows, macOS, and Ubuntu CI, including the fixed compatibility fixture.
-- [x] Initial Qt desktop target passes Linux CI and a Windows build/smoke test. A Windows UI round trip recovered the exact original bytes.
-- [x] Preliminary Windows ZIP package built and smoke tested after extraction; release packaging remains open.
+- [x] Initial Qt desktop target passes Linux and macOS CI build/smoke gates plus a local Windows build/smoke test. A Windows UI round trip recovered the exact original bytes.
+- [x] Preliminary Windows ZIP built and smoke tested after extraction; Linux and macOS preview archives build in CI with system Qt and OpenSSL dependencies. Release packaging remains open.
 - [x] Record-level progress and cooperative cancellation in the core and desktop UI; cancellation removes its temporary file on ordinary exit.
+- [x] Drafted the [v2 format and Argon2id design](file_cipher_v2_design.md) for review; v2 is not implemented.
 - [ ] Complete cross-platform desktop interaction and packaging; validate cancellation and progress on every supported system.
 - [ ] Independent security review and release packaging.
 

@@ -1,6 +1,7 @@
 #include "DimensionalTransform.h"
 #include "FileCipher.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -136,6 +137,29 @@ int main() {
                     }
                     expectRejected([&] { codec_cipher::decryptFile(sealed, rejected, "wrong password"); }, rejected);
                     auto encrypted = readFile(sealed);
+                    auto oversized = encrypted;
+                    std::fill(oversized.begin() + 44, oversized.begin() + 48, 0xff);
+                    const fs::path oversizedRecord = directory / "oversized.ccf";
+                    writeFile(oversizedRecord, oversized);
+                    expectRejected([&] {
+                        codec_cipher::decryptFile(oversizedRecord, rejected, password);
+                    }, rejected);
+                    constexpr std::size_t firstRecord = 4 + 1024 * 1024 + 16;
+                    constexpr std::size_t secondRecord = 4 + 32 + 16;
+                    const std::size_t secondStart = 44 + firstRecord;
+                    std::vector<std::uint8_t> reordered;
+                    reordered.insert(reordered.end(), encrypted.begin(), encrypted.begin() + 44);
+                    reordered.insert(reordered.end(), encrypted.begin() + secondStart,
+                                     encrypted.begin() + secondStart + secondRecord);
+                    reordered.insert(reordered.end(), encrypted.begin() + 44,
+                                     encrypted.begin() + secondStart);
+                    reordered.insert(reordered.end(), encrypted.begin() + secondStart + secondRecord,
+                                     encrypted.end());
+                    const fs::path reorderedFile = directory / "reordered.ccf";
+                    writeFile(reorderedFile, reordered);
+                    expectRejected([&] {
+                        codec_cipher::decryptFile(reorderedFile, rejected, password);
+                    }, rejected);
                     encrypted[48] ^= 0x80; // first ciphertext byte
                     const fs::path tampered = directory / "tampered.ccf";
                     writeFile(tampered, encrypted);
