@@ -1,6 +1,9 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.21)
 
 project(codec_cipher VERSION 0.1.0 LANGUAGES CXX)
+if(POLICY CMP0207)
+    cmake_policy(SET CMP0207 NEW)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,6 +45,7 @@ endif()
 enable_testing()
 
 if(CODEC_CIPHER_BUILD_DESKTOP)
+    include(GNUInstallDirs)
     find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
     add_executable(codec_cipher_desktop
         app/desktop_main.cpp
@@ -71,6 +75,50 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
     if(NOT WIN32)
         set_tests_properties(desktop_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
+
+    if(WIN32)
+        install(TARGETS codec_cipher_desktop
+            RUNTIME_DEPENDENCY_SET desktop_runtime_deps
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+        install(FILES "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>"
+            DESTINATION ${CMAKE_INSTALL_BINDIR}/platforms)
+        install(RUNTIME_DEPENDENCY_SET desktop_runtime_deps
+            PRE_EXCLUDE_REGEXES "api-ms-.*" "ext-ms-.*"
+            POST_EXCLUDE_REGEXES "[/\\\\][Ww][Ii][Nn][Dd][Oo][Ww][Ss][/\\\\][Ss][Yy][Ss][Tt][Ee][Mm]32[/\\\\]"
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    else()
+        install(TARGETS codec_cipher_desktop
+            BUNDLE DESTINATION .
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+        qt_generate_deploy_app_script(
+            TARGET codec_cipher_desktop
+            OUTPUT_SCRIPT desktop_deploy_script
+            NO_TRANSLATIONS
+        )
+        install(SCRIPT ${desktop_deploy_script})
+    endif()
+    install(FILES LICENSE README.md docs/file_cipher_v1.md docs/threat_model.md
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/codec_cipher)
+    if(VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)
+        foreach(dependency IN ITEMS qtbase double-conversion zlib md4c pcre2)
+            set(notice "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${dependency}/copyright")
+            if(EXISTS "${notice}")
+                install(FILES "${notice}"
+                    DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/codec_cipher/licenses
+                    RENAME "${dependency}.txt")
+            endif()
+        endforeach()
+    endif()
+
+    set(CPACK_PACKAGE_NAME "ProjectCodecCipher")
+    set(CPACK_PACKAGE_VENDOR "Project Codec Cipher")
+    set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+    if(WIN32)
+        set(CPACK_GENERATOR "ZIP")
+    else()
+        set(CPACK_GENERATOR "TGZ")
+    endif()
+    include(CPack)
 endif()
 
 add_executable(network_core_tests

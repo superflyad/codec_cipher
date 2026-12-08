@@ -9,6 +9,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Initial security evidence and an independent Python/OpenSSL format verifier.
 - [x] Cross-platform AES-GCM backend for v1 validated by Windows, macOS, and Ubuntu CI, including the fixed compatibility fixture.
 - [x] Initial Qt desktop target passes Linux CI and a Windows build/smoke test. A Windows UI round trip recovered the exact original bytes.
+- [x] Preliminary Windows ZIP package built and smoke tested after extraction; release packaging remains open.
 - [ ] Complete cross-platform desktop interaction, cancellation, progress, and packaging.
 - [ ] Independent security review and release packaging.
 

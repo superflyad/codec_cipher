@@ -62,7 +62,11 @@ cmake -S . -B build-desktop -DCODEC_CIPHER_BUILD_DESKTOP=ON
 cmake --build build-desktop --config Release --target codec_cipher_desktop
 ```
 
-Install Qt 6 development packages or set `CMAKE_PREFIX_PATH` to your Qt installation before configuring. The desktop target is experimental and has not been packaged for release.
+Install Qt 6 development packages or set `CMAKE_PREFIX_PATH` to your Qt installation before configuring. The desktop target is experimental. A preliminary CPack archive can be generated from a Release build; it is not a published, audited release:
+
+```bash
+cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
+```
 
 For a pinned dependency set, `vcpkg.json` declares OpenSSL for macOS/Linux and an optional `desktop` feature for Qt. Configure with a vcpkg toolchain, `-DVCPKG_MANIFEST_FEATURES=desktop`, and `-DCODEC_CIPHER_BUILD_DESKTOP=ON` to use it.
 

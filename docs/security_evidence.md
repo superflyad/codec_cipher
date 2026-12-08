@@ -17,6 +17,7 @@ An attacker who obtains only a `.ccf` file and knows the full format and source 
 | Static analysis | MSVC `/analyze /EHsc` built the file-cipher test target and full executable with no reported analysis warnings. | No issue detected by those analyzer rules on that build. It is not an audit. |
 | Cross-platform CI | The v1 core and compatibility fixture pass on Windows, macOS, and Ubuntu; the initial Qt desktop target builds and passes an offscreen smoke test on Ubuntu. | The same file format is readable by both CNG and OpenSSL backends on the tested CI platforms. Desktop interaction and packaging still need validation. |
 | Windows desktop interaction | A locally built Qt desktop app encrypted `tests/fixtures/v1_sample.bin`, decrypted the result, and produced matching SHA-256 hashes (`6465E15A96DD01A4911B9879A33315906E38F24F9218650C9CC35A03FA17FB62`). Its startup smoke test passes after the Windows platform plugin is copied beside the executable. | Confirms one complete UI round trip on Windows. It does not cover other filesystems, operating systems, or adversarial UI behavior. |
+| Preliminary Windows archive | CPack produced a ZIP with the app, Qt DLLs, transitive DLLs, and the platform plugin. The extracted executable returned success from `--smoke-test`. | Shows that this local archive can launch on the build machine. Clean-machine installation, notices, signing, and independent review remain open. |
 
 Commands used:
 

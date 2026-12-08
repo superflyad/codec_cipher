@@ -12,6 +12,9 @@ Makefile
 install_manifest.txt
 compile_commands.json
 Testing/
+_CPack_Packages/
+ProjectCodecCipher-*.zip
+ProjectCodecCipher-*.tar.gz
 
 # Visual Studio files
 .vs/
