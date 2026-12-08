@@ -4,12 +4,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <system_error>
 #include <vector>
 
 #ifdef _WIN32
@@ -21,6 +23,8 @@
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 namespace codec_cipher {
@@ -252,15 +256,10 @@ void readExact(std::ifstream& in, void* buffer, std::size_t size) {
     }
 }
 
-void writeExact(std::ofstream& out, const void* buffer, std::size_t size) {
-    out.write(reinterpret_cast<const char*>(buffer), static_cast<std::streamsize>(size));
-    if (!out) throw std::runtime_error("Could not write output file");
-}
-
 class TemporaryOutput {
 public:
     explicit TemporaryOutput(const std::filesystem::path& target) : target_(target) {
-        if (std::filesystem::exists(target_)) {
+        if (std::filesystem::symlink_status(target_).type() != std::filesystem::file_type::not_found) {
             throw std::runtime_error("Output already exists");
         }
         std::array<std::uint8_t, 8> suffix{};
@@ -274,38 +273,99 @@ public:
             }
             path_ = target_;
             path_ += ".tmp." + hex;
-            if (!std::filesystem::exists(path_)) {
-                stream.open(path_, std::ios::binary | std::ios::trunc);
-                if (!stream) throw std::runtime_error("Could not create temporary output");
-                return;
+#ifdef _WIN32
+            file_ = CreateFileW(path_.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                                FILE_ATTRIBUTE_TEMPORARY, nullptr);
+            if (file_ != INVALID_HANDLE_VALUE) return;
+            const DWORD error = GetLastError();
+            if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS) {
+                throw std::system_error(error, std::system_category(), "Could not create temporary output");
             }
+#else
+            fd_ = ::open(path_.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+            if (fd_ >= 0) return;
+            if (errno != EEXIST) {
+                throw std::system_error(errno, std::generic_category(), "Could not create temporary output");
+            }
+#endif
         }
         throw std::runtime_error("Could not find a free temporary output name");
     }
 
     ~TemporaryOutput() {
-        stream.close();
+#ifdef _WIN32
+        if (file_ != INVALID_HANDLE_VALUE) CloseHandle(file_);
+#else
+        if (fd_ >= 0) ::close(fd_);
+#endif
         if (!committed_) {
             std::error_code ignored;
             std::filesystem::remove(path_, ignored);
         }
     }
 
-    void commit() {
-        stream.flush();
-        if (!stream) throw std::runtime_error("Could not flush output file");
-        stream.close();
-        if (!stream) throw std::runtime_error("Could not close output file");
-        if (std::filesystem::exists(target_)) throw std::runtime_error("Output already exists");
-        std::filesystem::rename(path_, target_);
-        committed_ = true;
+    void write(const void* buffer, std::size_t size) {
+        const auto* bytes = static_cast<const std::uint8_t*>(buffer);
+        while (size != 0) {
+#ifdef _WIN32
+            DWORD written = 0;
+            const DWORD amount = static_cast<DWORD>(std::min<std::size_t>(size, 1024 * 1024));
+            if (!WriteFile(file_, bytes, amount, &written, nullptr) || written == 0) {
+                throw std::runtime_error("Could not write output file");
+            }
+#else
+            const ssize_t written = ::write(fd_, bytes, std::min<std::size_t>(size, 1024 * 1024));
+            if (written < 0 && errno == EINTR) continue;
+            if (written <= 0) {
+                throw std::system_error(errno, std::generic_category(), "Could not write output file");
+            }
+#endif
+            bytes += written;
+            size -= written;
+        }
     }
 
-    std::ofstream stream;
+    void commit() {
+#ifdef _WIN32
+        if (!FlushFileBuffers(file_)) throw std::runtime_error("Could not flush output file");
+        if (!CloseHandle(file_)) throw std::runtime_error("Could not close output file");
+        file_ = INVALID_HANDLE_VALUE;
+        if (!MoveFileExW(path_.c_str(), target_.c_str(), MOVEFILE_WRITE_THROUGH)) {
+            throw std::system_error(GetLastError(), std::system_category(),
+                                    "Could not publish output without overwriting another file");
+        }
+#else
+        if (::fsync(fd_) != 0) {
+            throw std::system_error(errno, std::generic_category(), "Could not flush output file");
+        }
+        if (::close(fd_) != 0) {
+            fd_ = -1;
+            throw std::system_error(errno, std::generic_category(), "Could not close output file");
+        }
+        fd_ = -1;
+        if (::link(path_.c_str(), target_.c_str()) != 0) {
+            throw std::system_error(errno, std::generic_category(),
+                                    "Could not publish output without overwriting another file");
+        }
+#endif
+        committed_ = true;
+#ifndef _WIN32
+        if (::unlink(path_.c_str()) != 0) {
+            throw std::system_error(errno, std::generic_category(),
+                                    "Output saved but temporary cleanup failed");
+        }
+#endif
+    }
+
 private:
     std::filesystem::path target_;
     std::filesystem::path path_;
     bool committed_ = false;
+#ifdef _WIN32
+    HANDLE file_ = INVALID_HANDLE_VALUE;
+#else
+    int fd_ = -1;
+#endif
 };
 
 void validateRequest(const std::filesystem::path& input,
@@ -331,7 +391,7 @@ void encryptFile(const std::filesystem::path& input,
     const Header header = newHeader();
     AesGcm cipher(password, header);
     TemporaryOutput out(output);
-    writeExact(out.stream, header.data(), header.size());
+    out.write(header.data(), header.size());
     std::vector<std::uint8_t> data(chunkSize);
     std::uint64_t index = 0;
     for (;;) {
@@ -352,9 +412,9 @@ void encryptFile(const std::filesystem::path& input,
         cipher.record(true, header, static_cast<std::uint32_t>(index), original, data, tag);
         std::array<std::uint8_t, 4> length{};
         put32(length.data(), original);
-        writeExact(out.stream, length.data(), length.size());
-        writeExact(out.stream, data.data(), data.size());
-        writeExact(out.stream, tag.data(), tag.size());
+        out.write(length.data(), length.size());
+        out.write(data.data(), data.size());
+        out.write(tag.data(), tag.size());
         ++index;
         data.resize(chunkSize);
     }
@@ -362,8 +422,8 @@ void encryptFile(const std::filesystem::path& input,
     std::array<std::uint8_t, tagSize> finalTag{};
     cipher.record(true, header, static_cast<std::uint32_t>(index), 0, data, finalTag);
     const std::array<std::uint8_t, 4> finalLength{};
-    writeExact(out.stream, finalLength.data(), finalLength.size());
-    writeExact(out.stream, finalTag.data(), finalTag.size());
+    out.write(finalLength.data(), finalLength.size());
+    out.write(finalTag.data(), finalTag.size());
     out.commit();
 }
 
@@ -406,7 +466,7 @@ void decryptFile(const std::filesystem::path& input,
         for (std::size_t i = original; i < data.size(); ++i) {
             if (data[i] != 0) throw std::runtime_error("Invalid dimensional padding");
         }
-        writeExact(out.stream, data.data(), original);
+        out.write(data.data(), original);
         ++index;
     }
 }

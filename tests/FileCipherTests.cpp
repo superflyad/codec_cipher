@@ -76,6 +76,13 @@ int main() {
                 require(readFile(sealed) != bytes, "Encryption did not change the file");
                 codec_cipher::decryptFile(sealed, recovered, password);
                 require(readFile(recovered) == bytes, "File did not recover exactly");
+#ifndef _WIN32
+                const auto unsafePermissions = fs::perms::group_all | fs::perms::others_all;
+                require((fs::status(sealed).permissions() & unsafePermissions) == fs::perms::none,
+                        "Encrypted output has broad permissions");
+                require((fs::status(recovered).permissions() & unsafePermissions) == fs::perms::none,
+                        "Decrypted output has broad permissions");
+#endif
 
                 if (size > 1024 * 1024) {
                     const fs::path rejected = directory / "rejected.bin";
@@ -110,6 +117,17 @@ int main() {
                     catch (const std::exception&) { existingOutputRejected = true; }
                     require(existingOutputRejected, "Existing output was overwritten");
                     require(readFile(recovered) == bytes, "Existing output was changed");
+#ifndef _WIN32
+                    const fs::path dangling = directory / "dangling-output";
+                    fs::create_symlink(directory / "missing-target", dangling);
+                    bool symlinkRejected = false;
+                    try { codec_cipher::encryptFile(plain, dangling, password); }
+                    catch (const std::exception&) { symlinkRejected = true; }
+                    require(symlinkRejected, "Dangling output symlink was accepted");
+                    require(!fs::exists(directory / "missing-target"),
+                            "Encryption followed a dangling output symlink");
+                    fs::remove(dangling);
+#endif
                 }
                 fs::remove(plain);
                 fs::remove(sealed);

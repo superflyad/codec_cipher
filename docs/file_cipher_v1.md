@@ -28,7 +28,7 @@ All integers are unsigned little-endian.
 
 After the 44-byte header, each data record has a four-byte original length (1 through 1,048,576), a ciphertext of that length rounded up to a multiple of 16, and a 16-byte GCM tag. A final record has a zero length and a 16-byte tag over an empty payload. The final record authenticates the end of the stream; missing, reordered, modified, or extra records are rejected. At most 2³²−1 data records may be written, plus the final record.
 
-The requested output path is created only after all tags and the final record verify. Decryption writes to a temporary file in the destination directory and removes it on failure. It refuses to overwrite an existing output. Temporary plaintext can remain on disk after a crash or if the operating system cannot remove it; use an appropriate destination for sensitive data.
+The requested output path is created only after all tags and the final record verify. Decryption writes to a temporary file in the destination directory and removes it on failure. Temporary files are created exclusively, with owner-only permissions on POSIX systems; publication refuses to replace an existing destination. Temporary plaintext can remain on disk after a crash or if the operating system cannot remove it; use an appropriate destination for sensitive data.
 
 ## Security boundaries
 

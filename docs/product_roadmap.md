@@ -18,7 +18,8 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [ ] Preserve decryption of existing v1 files on every supported operating system; keep the format documented.
 - Define a v2 format with explicit password encoding and a reviewed, memory-hard password derivation choice. Do not silently reinterpret v1 passwords or files.
 - Use a portable, maintained cryptographic library through a narrow backend. Test Windows, macOS, and Linux with the same fixtures and interoperability verifier.
-- Harden output creation against existing-file replacement and local filesystem races. Define cancellation, crash cleanup, and temporary-plaintext behavior.
+- [x] Create temporary files exclusively and publish without replacing an existing destination.
+- [ ] Define cancellation, crash cleanup, temporary-plaintext handling, and behavior on hostile local filesystems.
 - Keep the file parser bounded and reject malformed headers and records before expensive allocation.
 
 ## Gate 2: desktop experience
