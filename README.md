@@ -55,6 +55,15 @@ Terminal application:
 
 Codec Cipher uses CMake and the C++ standard library. File encryption uses Windows CNG (`bcrypt`) on Windows and OpenSSL Crypto on macOS and Linux. Install OpenSSL development headers before building on macOS or Linux.
 
+The first desktop target uses Qt 6 Widgets and Concurrent. It is optional while the interface is being built:
+
+```bash
+cmake -S . -B build-desktop -DCODEC_CIPHER_BUILD_DESKTOP=ON
+cmake --build build-desktop --config Release --target codec_cipher_desktop
+```
+
+Install Qt 6 development packages or set `CMAKE_PREFIX_PATH` to your Qt installation before configuring. The desktop target is experimental and has not been packaged for release.
+
 ```bash
 cmake -S . -B build
 cmake --build build

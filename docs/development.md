@@ -1,6 +1,6 @@
 # Development Guide
 
-Codec Cipher is a CMake-based C++ project. The file-encryption prototype uses Windows CNG on Windows and OpenSSL Crypto on macOS and Linux. The [desktop product roadmap](product_roadmap.md) calls for a cross-platform UI dependency, which must be justified and tracked explicitly.
+Codec Cipher is a CMake-based C++ project. The file-encryption prototype uses Windows CNG on Windows and OpenSSL Crypto on macOS and Linux. The optional desktop target uses Qt 6 Widgets and Concurrent. Distributions will need to satisfy Qt's applicable license and dependency-notice requirements. See the [desktop product roadmap](product_roadmap.md) for the remaining release gates.
 
 ## Local Build Commands
 

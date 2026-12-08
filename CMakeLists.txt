@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(CODEC_CIPHER_BUILD_DESKTOP "Build the Qt desktop application" OFF)
+
 add_executable(codec_cipher
     app/main.cpp
     src/ComplexityMetrics.cpp
@@ -38,6 +40,28 @@ else()
 endif()
 
 enable_testing()
+
+if(CODEC_CIPHER_BUILD_DESKTOP)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
+    add_executable(codec_cipher_desktop
+        app/desktop_main.cpp
+        src/DimensionalTransform.cpp
+        src/FileCipher.cpp
+    )
+    target_include_directories(codec_cipher_desktop PRIVATE include)
+    target_link_libraries(codec_cipher_desktop PRIVATE Qt6::Widgets Qt6::Concurrent)
+    if(WIN32)
+        target_link_libraries(codec_cipher_desktop PRIVATE bcrypt)
+    else()
+        target_link_libraries(codec_cipher_desktop PRIVATE OpenSSL::Crypto)
+    endif()
+    set_target_properties(codec_cipher_desktop PROPERTIES
+        WIN32_EXECUTABLE ON
+        MACOSX_BUNDLE ON
+    )
+    add_test(NAME desktop_smoke COMMAND codec_cipher_desktop --smoke-test)
+    set_tests_properties(desktop_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
 
 add_executable(network_core_tests
     tests/NetworkCoreTests.cpp

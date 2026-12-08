@@ -25,3 +25,16 @@ jobs:
         run: cmake --build build --config Release --parallel 2
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+
+  desktop-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install desktop dependencies
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev
+      - name: Configure desktop
+        run: cmake -S . -B build-desktop -DCMAKE_BUILD_TYPE=Release -DCODEC_CIPHER_BUILD_DESKTOP=ON
+      - name: Build desktop
+        run: cmake --build build-desktop --config Release --target codec_cipher_desktop --parallel 2
+      - name: Smoke test
+        run: ctest --test-dir build-desktop -C Release -R desktop_smoke --output-on-failure
