@@ -43,3 +43,20 @@ jobs:
         run: cmake --build build-desktop --config Release --target codec_cipher_desktop --parallel 2
       - name: Smoke test
         run: ctest --test-dir build-desktop -C Release -R desktop_smoke --output-on-failure
+      - name: Package preview
+        run: cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
+
+  desktop-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install desktop dependencies
+        run: brew install qt openssl@3
+      - name: Configure desktop
+        run: cmake -S . -B build-desktop -DCMAKE_BUILD_TYPE=Release -DCODEC_CIPHER_BUILD_DESKTOP=ON -DCMAKE_PREFIX_PATH="$(brew --prefix qt)" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
+      - name: Build desktop
+        run: cmake --build build-desktop --config Release --target codec_cipher_desktop --parallel 2
+      - name: Smoke test
+        run: ctest --test-dir build-desktop -C Release -R desktop_smoke --output-on-failure
+      - name: Package preview
+        run: cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
