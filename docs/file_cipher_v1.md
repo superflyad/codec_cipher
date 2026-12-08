@@ -1,0 +1,47 @@
+# Project Codec Cipher: file format v1
+
+This is the first arbitrary-file prototype for conventional Windows computers. It handles bytes, including empty files and files larger than one chunk, without interpreting their file type. It is an experiment, not an audited encryption product.
+
+See [the current security evidence](security_evidence.md) for verification results and outstanding work.
+
+## Transform and encryption
+
+Each 16-byte block maps to the 16 vertices of a four-dimensional hypercube. Vertex index `0..15` is its four-bit coordinate. For each of four axes, an edge copies a low-side byte into its high-side neighbor with XOR. The inverse runs the axes backward. A partial final block inside a record is zero-padded to 16 bytes; the authenticated record length restores the exact byte count.
+
+This transform is public, linear, and reversible. It is **not** claimed to add cryptographic security. AES-256-GCM, supplied by Windows CNG, encrypts and authenticates the transformed bytes. A fresh 16-byte random salt and 8-byte random nonce prefix are generated for every file. PBKDF2-HMAC-SHA256 with 600,000 iterations derives the 256-bit AES key from the password and salt. Each record uses a distinct 96-bit nonce consisting of the prefix and a 32-bit record index. The full header, index, original record length, and final-record marker are authenticated as associated data. Tags are 16 bytes.
+
+## Binary layout
+
+All integers are unsigned little-endian.
+
+| Offset | Bytes | Meaning |
+| --- | ---: | --- |
+| 0 | 8 | `CCFILE1` followed by a zero byte |
+| 8 | 1 | Format version: `1` |
+| 9 | 1 | Transform dimension: `4` |
+| 10 | 1 | KDF: `1` (PBKDF2-HMAC-SHA256) |
+| 11 | 1 | Reserved zero |
+| 12 | 4 | PBKDF2 iterations: `600000` |
+| 16 | 4 | Maximum plaintext chunk size: `1048576` |
+| 20 | 16 | Random salt |
+| 36 | 8 | Random nonce prefix |
+
+After the 44-byte header, each data record has a four-byte original length (1 through 1,048,576), a ciphertext of that length rounded up to a multiple of 16, and a 16-byte GCM tag. A final record has a zero length and a 16-byte tag over an empty payload. The final record authenticates the end of the stream; missing, reordered, modified, or extra records are rejected. At most 2³²−1 data records may be written, plus the final record.
+
+The requested output path is created only after all tags and the final record verify. Decryption writes to a temporary file in the destination directory and removes it on failure. It refuses to overwrite an existing output. Temporary plaintext can remain on disk after a crash or if the operating system cannot remove it; use an appropriate destination for sensitive data.
+
+## Security boundaries
+
+- A strong, unique password matters. PBKDF2 slows password guessing but does not make a weak password strong. A memory-hard KDF such as Argon2id is a research priority for a later format version.
+- File names, paths, approximate length, modification times, and temporary-file activity are not hidden. The `.ccf` file reveals the format header and padded record sizes.
+- AES-GCM nonce uniqueness is required. The random salt creates a new derived key per file; the random nonce prefix and incrementing index give unique nonces within a file. Never manually reuse a derived key and nonce pair in another implementation.
+- Authentication detects wrong passwords and file tampering. It does not protect a machine whose password, process memory, or decrypted output is already compromised.
+- No claim is made that the 4D transform is “uncrackable” or stronger than AES-256-GCM. Any such claim would need public cryptanalysis and independent review.
+
+## Verification
+
+`file_cipher_tests` checks the transform inverse, exact byte recovery for empty, partial-block, and multi-chunk inputs, plus wrong-password, ciphertext and header tampering, final-tag tampering, truncation, trailing data, and existing-output rejection. Run it with `ctest --test-dir build-cipher-v1 -C Release --output-on-failure` after building.
+
+`tests/fixtures/v1_sample.ccf` is a fixed compatibility file with the known public password `demo passphrase 2026`. Its corresponding original is `tests/fixtures/v1_sample.bin`. The fixture contains no private data.
+
+The optional [`tools/verify_ccf.py`](../tools/verify_ccf.py) reads the format with Python's `cryptography` package instead of Windows CNG and compares decrypted bytes directly with a known original. Run `python tools/verify_ccf.py encrypted.ccf original.bin`; it prompts for the password and writes no plaintext file. This checks interoperability, not resistance to attacks. The verifier currently accepts ASCII passwords so its password bytes match the Windows CLI on every console code page.

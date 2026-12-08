@@ -11,8 +11,10 @@ add_executable(codec_cipher
     src/ComplexityMetrics.cpp
     src/Cube.cpp
     src/DimensionalObject.cpp
+    src/DimensionalTransform.cpp
     src/Edge.cpp
     src/Experiment.cpp
+    src/FileCipher.cpp
     src/Laboratory.cpp
     src/Network.cpp
     src/NetworkEdge.cpp
@@ -28,6 +30,9 @@ add_executable(codec_cipher
 )
 
 target_include_directories(codec_cipher PRIVATE include)
+if(WIN32)
+    target_link_libraries(codec_cipher PRIVATE bcrypt)
+endif()
 
 enable_testing()
 
@@ -170,3 +175,15 @@ add_executable(v01_workflow_tests
 target_include_directories(v01_workflow_tests PRIVATE include)
 
 add_test(NAME v01_workflow_tests COMMAND v01_workflow_tests)
+
+add_executable(file_cipher_tests
+    tests/FileCipherTests.cpp
+    src/DimensionalTransform.cpp
+    src/FileCipher.cpp
+)
+target_include_directories(file_cipher_tests PRIVATE include)
+target_compile_definitions(file_cipher_tests PRIVATE CODEC_CIPHER_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if(WIN32)
+    target_link_libraries(file_cipher_tests PRIVATE bcrypt)
+endif()
+add_test(NAME file_cipher_tests COMMAND file_cipher_tests)

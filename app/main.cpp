@@ -1,4 +1,5 @@
 #include "Edge.h"
+#include "FileCipher.h"
 #include "Laboratory.h"
 #include "Node.h"
 #include "Persistence.h"
@@ -10,6 +11,11 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 namespace {
 std::string readLine(const std::string& prompt) {
@@ -17,6 +23,29 @@ std::string readLine(const std::string& prompt) {
     std::string value;
     std::getline(std::cin, value);
     return value;
+}
+
+std::string readPassword(const char* prompt) {
+    std::cerr << prompt;
+#ifdef _WIN32
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD original = 0;
+    const bool console = input != INVALID_HANDLE_VALUE &&
+                         GetConsoleMode(input, &original) != 0;
+    if (console && !SetConsoleMode(input, original & ~ENABLE_ECHO_INPUT)) {
+        throw std::runtime_error("Could not hide password input");
+    }
+#endif
+    std::string password;
+    std::getline(std::cin, password);
+#ifdef _WIN32
+    if (console) {
+        SetConsoleMode(input, original);
+        std::cerr << '\n';
+    }
+#endif
+    if (!std::cin) throw std::runtime_error("Could not read password");
+    return password;
 }
 
 std::vector<double> readValues() {
@@ -104,7 +133,40 @@ void loadObject(Laboratory& laboratory, const Persistence& persistence, const Te
 }
 } // namespace
 
-int main() {
+#ifdef _WIN32
+int wmain(int argc, wchar_t* argv[]) {
+#else
+int main(int argc, char* argv[]) {
+#endif
+    if (argc > 1) {
+#ifdef _WIN32
+        const bool encrypt = std::wstring(argv[1]) == L"encrypt";
+        const bool decrypt = std::wstring(argv[1]) == L"decrypt";
+#else
+        const bool encrypt = std::string(argv[1]) == "encrypt";
+        const bool decrypt = std::string(argv[1]) == "decrypt";
+#endif
+        if (argc != 4 || (!encrypt && !decrypt)) {
+            std::cerr << "Usage: codec_cipher [encrypt|decrypt <input> <output>]\n";
+            return 2;
+        }
+        try {
+            const std::string password = readPassword("Password: ");
+            if (encrypt) {
+                const std::string confirmation = readPassword("Confirm password: ");
+                if (password != confirmation) throw std::runtime_error("Passwords do not match");
+                codec_cipher::encryptFile(argv[2], argv[3], password);
+                std::cout << "Encrypted file.\n";
+            } else {
+                codec_cipher::decryptFile(argv[2], argv[3], password);
+                std::cout << "Decrypted file.\n";
+            }
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << "Error: " << error.what() << '\n';
+            return 1;
+        }
+    }
     Laboratory laboratory;
     Persistence persistence;
     TerminalView view;

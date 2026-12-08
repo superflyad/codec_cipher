@@ -6,7 +6,7 @@ Codec Cipher is an experimental, early-stage C++ dimensional laboratory for expl
 
 **Experimental / early-stage.**
 
-Codec Cipher is not an encryption system today. The current repository includes the original terminal dimensional-object sandbox plus v2 core library systems for networks, cubes, nested cube hierarchies, deterministic runs, refinement, visualization, persistence, experiment comparison, and complexity research.
+Codec Cipher now has a first Windows file-encryption prototype alongside the original dimensional laboratory. The prototype uses a reversible 4D byte transform and Windows CNG AES-256-GCM. The 4D transform has no established cryptographic strength; confidentiality and integrity depend on AES-GCM, the password, and the implementation. This code has not had an independent security audit.
 
 ## Core Concept
 
@@ -14,7 +14,7 @@ Codec Cipher is a persistent nested dimensional network laboratory where data be
 
 Each run should add context: what was processed, what changed, how cube regions were refined, and how the resulting structure relates to earlier snapshots. Over time, the same experiment may deepen into nested cube networks whose meaning depends on sequence and surrounding context, not only on the final visible shape.
 
-Recovery is therefore a research question. Reconstructing data, structure, or meaning may depend on run order, saved snapshots, available metadata, and the context that created each nested region. Codec Cipher is a sandbox for exploring these ideas; it is not a finished encryption system.
+Recovery is therefore a research question. Reconstructing data, structure, or meaning may depend on run order, saved snapshots, available metadata, and the context that created each nested region. The file-encryption prototype is a separate, reversible experiment; it does not rely on network complexity as a security measure.
 
 The current terminal implementation still treats a collection of numeric values as a dimensional object. The number of values determines whether the object currently behaves like a square, cube, hyperdimensional object, or unstable object. Saved objects can be restored later so experiments can continue across sessions.
 
@@ -33,6 +33,7 @@ Core library:
 
 Terminal application:
 
+- Encrypt and decrypt arbitrary binary files on Windows from the command line, with password input hidden at the console.
 - Create named dimensional objects from numeric values.
 - Classify objects as square, cube, hyperdimensional, or unstable based on value count.
 - Inspect object metadata, values, and binary vertex labels in a terminal UI.
@@ -42,16 +43,17 @@ Terminal application:
 
 ## Continuing Work
 
+- Follow the [cross-platform desktop product roadmap](docs/product_roadmap.md), including security review and release gates.
 - Expose the v2 core systems through richer terminal workflows.
 - Expand visualization beyond the current ASCII and SVG prototypes.
 - Harden persistence formats as experiments become more complex.
 - Refine complexity and recovery difficulty metrics through research sessions.
-- Explore reversible transformations as a long-term research goal.
-- Build encoding, decoding, and early cipher research on traceable dimensional network experiments.
+- Research stronger password derivation, portable crypto backends, and independent review of the file format.
+- Build encoding, decoding, and further cipher research on traceable dimensional network experiments.
 
 ## Build Instructions
 
-Codec Cipher uses CMake and the C++ standard library only.
+Codec Cipher uses CMake and the C++ standard library. File encryption also uses Windows CNG (`bcrypt`), which is part of Windows. The existing laboratory builds on other platforms, but file encryption currently requires Windows.
 
 ```bash
 cmake -S . -B build
@@ -80,6 +82,17 @@ The terminal menu supports:
 4. Load Object
 5. List Objects
 6. Exit
+
+On Windows, encrypt or decrypt any regular file with:
+
+```powershell
+.\build\Release\codec_cipher.exe encrypt .\input.bin .\input.ccf
+.\build\Release\codec_cipher.exe decrypt .\input.ccf .\recovered.bin
+```
+
+The program prompts for a password (and confirmation while encrypting). Output files must not already exist. Use a long, unique password; losing it means losing access to the file. See [the file format and security notes](docs/file_cipher_v1.md) before relying on this prototype.
+
+For the evidence gathered so far and its limits, see [the security evidence report](docs/security_evidence.md). A separate Python verifier in `tools/verify_ccf.py` can compare a `.ccf` file with a known original using a second AES-GCM implementation.
 
 Saved objects are written to `saves/` as `.ccobj` files. Generated save files are ignored by Git, while `saves/.gitkeep` preserves the directory.
 

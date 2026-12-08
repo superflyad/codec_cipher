@@ -1,0 +1,48 @@
+# Product roadmap: Codec Cipher desktop
+
+Target: a cross-platform desktop application for Windows, macOS, and Linux that encrypts any regular file and restores its exact bytes. The dimensional transform remains an inspectable, reversible research component. Security claims must rest on reviewed cryptography, key handling, and the complete application. This roadmap is distinct from the earlier nested-network laboratory roadmap.
+
+## Current state: prototype
+
+- [x] Versioned `.ccf` v1 format and Windows command-line encrypt/decrypt path.
+- [x] 4D transform with an inverse, authenticated chunk records, and exact byte recovery tests.
+- [x] Initial security evidence and an independent Python/OpenSSL format verifier.
+- [ ] Cross-platform encryption backend and desktop interface.
+- [ ] Independent security review and release packaging.
+
+## Gate 1: portable and compatible core
+
+- [x] Preserve a fixed v1 compatibility fixture so later backends must still read existing files.
+- [ ] Preserve decryption of existing v1 files on every supported operating system; keep the format documented.
+- Define a v2 format with explicit password encoding and a reviewed, memory-hard password derivation choice. Do not silently reinterpret v1 passwords or files.
+- Use a portable, maintained cryptographic library through a narrow backend. Test Windows, macOS, and Linux with the same fixtures and interoperability verifier.
+- Harden output creation against existing-file replacement and local filesystem races. Define cancellation, crash cleanup, and temporary-plaintext behavior.
+- Keep the file parser bounded and reject malformed headers and records before expensive allocation.
+
+## Gate 2: desktop experience
+
+- Build a C++ desktop interface for selecting input and output files, encrypting, decrypting, and showing progress and actionable errors.
+- Keep passwords out of command lines, logs, crash reports, and ordinary text controls. Support Unicode input consistently across platforms.
+- Confirm encryption passwords; never overwrite a destination without a deliberate user action. Explain that lost passwords cannot be recovered.
+- Support keyboard navigation, screen readers, and clear success or failure states. Run file work off the UI thread and support cancellation.
+
+## Gate 3: security and quality evidence
+
+- Run unit, compatibility, and cross-platform round-trip tests in CI.
+- Add parser fuzzing, sanitizer builds, static analysis, and tests for malicious files, symlinks, permission errors, disk-full failures, interruptions, and files much larger than memory.
+- Publish a threat model and complete format specification. Commission an independent cryptographic and implementation review; resolve high-severity findings before release.
+- State exactly what the dimensional transform does and does not contribute to security. Never use visual randomness or internal complexity scores as proof.
+
+## Gate 4: release
+
+- Produce signed or otherwise verifiable installers/packages for Windows, macOS, and Linux with dependency and license notices.
+- Test install, update, uninstall, and recovery from a prior version on clean machines.
+- Publish reproducible release notes, checksums, compatibility fixtures, and a security-contact process.
+- Mark the product ready only when every gate has evidence. Until then, label builds as experimental.
+
+## Immediate work
+
+1. Establish CI on all three operating systems for the current baseline.
+2. Separate the portable file-format logic from the Windows CNG calls and preserve v1 compatibility.
+3. Choose and integrate the portable cryptographic backend, then build a minimal desktop flow.
+4. Expand adversarial testing and request external review before final packaging.
