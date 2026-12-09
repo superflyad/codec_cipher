@@ -14,7 +14,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Implemented an experimental [v2 format with Argon2id](file_cipher_v2.md) and kept v1 decryption. The independent v2 fixture, RFC known-answer test, and Windows/macOS/Ubuntu core CI pass; independent review remains open.
 - [x] Added a desktop generated-password flow using 32 bytes from the operating system RNG and an explicit save acknowledgement. Automated UI tests check Cancel, acknowledgement, and field population on Windows, macOS, and Ubuntu.
 - [x] Clang AddressSanitizer and UndefinedBehaviorSanitizer CI pass for file-cipher tests; broader fuzzing remains open.
-- [x] Added an initial libFuzzer target for the shared header and record-framing checks. A longer fuzz campaign and full decrypt-path adversarial tests remain open.
+- [x] Added a libFuzzer target for shared header and record-framing checks and an initial full v2 decryption harness. Longer campaigns and broader adversarial tests remain open.
 - [x] Prepared an [independent review brief](independent_review_brief.md) with exact source scope, attack questions, reproduction material, and requested finding format. External review remains open.
 - [x] Added full-file authentication before creating plaintext output and reauthentication during writing; Windows/macOS/Ubuntu core CI pass. Crash cleanup during the writing pass remains open.
 - [x] Enabled private vulnerability reporting for the repository and added a [security policy](../SECURITY.md) for confidential findings.
@@ -58,5 +58,5 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 
 1. Test generated-password handling, keyboard navigation, screen-reader labels, and more UI failure paths on every supported platform.
 2. Design crash-safe handling for plaintext temporary files, then test interrupted writes and hostile local filesystems.
-3. Extend fuzzing into the full decrypt path and run a longer parser campaign.
+3. Run longer parser and full-decryption fuzz campaigns, including low-memory and filesystem-failure cases.
 4. Finish clean-system packaging on all three platforms, including dependency notices and release checksums, then obtain independent security review.

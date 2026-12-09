@@ -347,13 +347,19 @@ if(CODEC_CIPHER_BUILD_FUZZER)
         fuzz/FormatFuzzer.cpp
         src/DimensionalTransform.cpp
         src/FileCipher.cpp)
-    target_include_directories(file_format_fuzzer PRIVATE include)
-    target_compile_options(file_format_fuzzer PRIVATE -fsanitize=fuzzer)
-    target_link_options(file_format_fuzzer PRIVATE -fsanitize=fuzzer)
-    target_link_libraries(file_format_fuzzer PRIVATE ${CODEC_ARGON2_TARGET})
-    if(WIN32)
-        target_link_libraries(file_format_fuzzer PRIVATE bcrypt)
-    else()
-        target_link_libraries(file_format_fuzzer PRIVATE OpenSSL::Crypto)
-    endif()
+    add_executable(file_decrypt_fuzzer
+        fuzz/DecryptFuzzer.cpp
+        src/DimensionalTransform.cpp
+        src/FileCipher.cpp)
+    foreach(fuzzer IN ITEMS file_format_fuzzer file_decrypt_fuzzer)
+        target_include_directories(${fuzzer} PRIVATE include)
+        target_compile_options(${fuzzer} PRIVATE -fsanitize=fuzzer)
+        target_link_options(${fuzzer} PRIVATE -fsanitize=fuzzer)
+        target_link_libraries(${fuzzer} PRIVATE ${CODEC_ARGON2_TARGET})
+        if(WIN32)
+            target_link_libraries(${fuzzer} PRIVATE bcrypt)
+        else()
+            target_link_libraries(${fuzzer} PRIVATE OpenSSL::Crypto)
+        endif()
+    endforeach()
 endif()

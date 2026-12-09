@@ -78,7 +78,7 @@ jobs:
           -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
           -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined'
       - name: Build file cipher tests
-        run: cmake --build build-sanitized --target file_cipher_tests file_format_fuzzer --parallel 2
+        run: cmake --build build-sanitized --target file_cipher_tests file_format_fuzzer file_decrypt_fuzzer --parallel 2
       - name: Run file cipher tests with sanitizers
         run: ctest --test-dir build-sanitized -R '^file_cipher_tests$' --output-on-failure
       - name: Fuzz shared header and record framing
@@ -86,6 +86,11 @@ jobs:
           mkdir -p build-sanitized/fuzz-corpus
           cp tests/fixtures/v1_sample.ccf tests/fixtures/v2_sample.ccf build-sanitized/fuzz-corpus/
           build-sanitized/file_format_fuzzer -runs=10000 -max_len=4096 build-sanitized/fuzz-corpus
+      - name: Fuzz complete v2 decryption path
+        run: |
+          mkdir -p build-sanitized/decrypt-corpus
+          cp tests/fixtures/v2_sample.ccf build-sanitized/decrypt-corpus/
+          build-sanitized/file_decrypt_fuzzer -runs=100 -max_len=4096 build-sanitized/decrypt-corpus
 
   desktop-windows:
     runs-on: windows-latest

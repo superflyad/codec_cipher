@@ -67,7 +67,16 @@ cp tests/fixtures/v1_sample.ccf tests/fixtures/v2_sample.ccf build-fuzz/corpus/
 build-fuzz/file_format_fuzzer -max_total_time=60 -max_len=4096 build-fuzz/corpus
 ```
 
-This target exercises the production header and record-length checks without running the password KDF for each mutation. It does not fuzz AES-GCM, filesystem behavior, or the full decryption path. Preserve and investigate any crash artifacts before changing the parser.
+This target exercises the production header and record-length checks without running the password KDF for each mutation. A second target sends mutated v2 files through the complete decryption path, including Argon2id, AES-GCM, and temporary-output handling:
+
+```bash
+cmake --build build-fuzz --target file_decrypt_fuzzer --parallel 2
+mkdir -p build-fuzz/decrypt-corpus
+cp tests/fixtures/v2_sample.ccf build-fuzz/decrypt-corpus/
+build-fuzz/file_decrypt_fuzzer -runs=100 -max_len=4096 build-fuzz/decrypt-corpus
+```
+
+The decryption target uses the public password from the fixed test fixture. It checks that rejected inputs leave no output or temporary file. The short CI run is an initial check, not broad fuzz coverage; it does not exercise v1 decryption, low-memory behavior, process crashes, or hostile filesystem races. Preserve and investigate any crash artifacts before changing the code.
 
 ## Desktop preview packages
 
