@@ -264,6 +264,8 @@ jobs:
           app=$(find unpacked -name codec_cipher_desktop.app -type d -print -quit)
           test -n "$app"
           test -f "$app/Contents/MacOS/codec_cipher_desktop"
+          test -f "$app/Contents/Resources/qt.conf"
+          test -f "$app/Contents/PlugIns/platforms/libqoffscreen.dylib"
           while IFS= read -r -d '' candidate; do
             if file "$candidate" | grep -q 'Mach-O'; then
               if otool -L "$candidate" | grep -E '/opt/homebrew|/usr/local/opt|/usr/local/Cellar'; then

@@ -119,6 +119,9 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
             install(FILES "$<TARGET_FILE:Qt6::${plugin}>"
                 DESTINATION codec_cipher_desktop.app/Contents/PlugIns/platforms)
         endforeach()
+        install(FILES cmake/mac-qt.conf
+            DESTINATION codec_cipher_desktop.app/Contents/Resources
+            RENAME qt.conf)
         get_filename_component(CODEC_ARGON2_LIB_DIR "${ARGON2_LIBRARY}" DIRECTORY)
         get_filename_component(CODEC_OPENSSL_LIB_DIR "${OPENSSL_CRYPTO_LIBRARY}" DIRECTORY)
         get_filename_component(CODEC_QT_LIB_DIR "${Qt6_DIR}/../.." ABSOLUTE)
