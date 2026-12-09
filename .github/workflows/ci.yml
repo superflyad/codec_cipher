@@ -109,15 +109,28 @@ jobs:
       - name: Run file cipher tests with sanitizers
         run: CODEC_REQUIRE_ANONYMOUS_TEMP=1 ctest --test-dir build-sanitized -R '^file_cipher_tests$' --output-on-failure
       - name: Fuzz shared header and record framing
+        timeout-minutes: 5
         run: |
           mkdir -p build-sanitized/fuzz-corpus
+          mkdir -p build-sanitized/fuzz-artifacts
           cp tests/fixtures/v1_sample.ccf tests/fixtures/v2_sample.ccf build-sanitized/fuzz-corpus/
-          build-sanitized/file_format_fuzzer -runs=10000 -max_len=4096 build-sanitized/fuzz-corpus
-      - name: Fuzz complete v2 decryption path
+          build-sanitized/file_format_fuzzer -max_total_time=60 -print_final_stats=1 -max_len=4096 -artifact_prefix=build-sanitized/fuzz-artifacts/ build-sanitized/fuzz-corpus
+      - name: Fuzz complete v1 and v2 decryption paths
+        timeout-minutes: 5
         run: |
           mkdir -p build-sanitized/decrypt-corpus
-          cp tests/fixtures/v2_sample.ccf build-sanitized/decrypt-corpus/
-          build-sanitized/file_decrypt_fuzzer -runs=100 -max_len=4096 build-sanitized/decrypt-corpus
+          cp tests/fixtures/v1_sample.ccf tests/fixtures/v2_sample.ccf build-sanitized/decrypt-corpus/
+          build-sanitized/file_decrypt_fuzzer -max_total_time=120 -print_final_stats=1 -max_len=4096 -artifact_prefix=build-sanitized/fuzz-artifacts/ build-sanitized/decrypt-corpus
+      - name: Save mutated corpora and crash inputs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: file-fuzz-corpora
+          path: |
+            build-sanitized/fuzz-corpus/
+            build-sanitized/decrypt-corpus/
+            build-sanitized/fuzz-artifacts/
+          retention-days: 7
 
   desktop-windows:
     runs-on: windows-latest

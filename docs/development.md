@@ -72,11 +72,11 @@ This target exercises the production header and record-length checks without run
 ```bash
 cmake --build build-fuzz --target file_decrypt_fuzzer --parallel 2
 mkdir -p build-fuzz/decrypt-corpus
-cp tests/fixtures/v2_sample.ccf build-fuzz/decrypt-corpus/
-build-fuzz/file_decrypt_fuzzer -runs=100 -max_len=4096 build-fuzz/decrypt-corpus
+cp tests/fixtures/v1_sample.ccf tests/fixtures/v2_sample.ccf build-fuzz/decrypt-corpus/
+build-fuzz/file_decrypt_fuzzer -max_total_time=120 -print_final_stats=1 -max_len=4096 build-fuzz/decrypt-corpus
 ```
 
-The decryption target uses the public password from the fixed test fixture. It checks that rejected inputs leave no output or temporary file. The short CI run is an initial check, not broad fuzz coverage; it does not exercise v1 decryption, low-memory behavior, process crashes, or hostile filesystem races. Preserve and investigate any crash artifacts before changing the code.
+The decryption target selects the public password matching each fixed v1 or v2 fixture. It checks that rejected inputs leave no output or temporary file. CI allocates 60 seconds to framing mutations and 120 seconds to full decryption, then retains the mutated corpora and any crash input for seven days. These runs are still short and do not simulate low memory, process crashes, or hostile filesystem races. Preserve and investigate any crash artifacts before changing the code.
 
 ## Desktop preview packages
 

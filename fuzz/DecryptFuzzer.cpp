@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -41,7 +42,10 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 
     bool decrypted = false;
     try {
-        codec_cipher::decryptFile(input, output, u8"m\u00E9moire \u6C34 2026");
+        static const std::string v1Password = "demo passphrase 2026";
+        static const std::string v2Password = u8"m\u00E9moire \u6C34 2026";
+        const bool v1 = size >= 8 && std::memcmp(data, "CCFILE1\0", 8) == 0;
+        codec_cipher::decryptFile(input, output, v1 ? v1Password : v2Password);
         decrypted = true;
     } catch (const std::exception&) {
         // Invalid files and authentication failures are expected fuzzer inputs.
