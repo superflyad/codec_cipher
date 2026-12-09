@@ -33,7 +33,46 @@
 #include <memory>
 #include <string>
 
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <openssl/crypto.h>
+#endif
+
 namespace {
+
+void eraseBytes(void* data, std::size_t size) noexcept {
+    if (size == 0) return;
+#ifdef _WIN32
+    SecureZeroMemory(data, size);
+#else
+    OPENSSL_cleanse(data, size);
+#endif
+}
+
+class SecurePassword final {
+public:
+    SecurePassword(const char* data, std::size_t size) : bytes_(data, size) {}
+    ~SecurePassword() { erase(); }
+    SecurePassword(const SecurePassword&) = delete;
+    SecurePassword& operator=(const SecurePassword&) = delete;
+
+    const std::string& value() const noexcept { return bytes_; }
+    void erase() noexcept {
+        eraseBytes(bytes_.data(), bytes_.size());
+        bytes_.clear();
+    }
+
+private:
+    std::string bytes_;
+};
+
+struct ErasePasswordOnExit {
+    SecurePassword& password;
+    ~ErasePasswordOnExit() { password.erase(); }
+};
 
 std::filesystem::path filePath(const QString& value) {
 #ifdef _WIN32
@@ -143,7 +182,10 @@ public:
             run_->setText(encrypt ? "Encrypt file" : "Decrypt file");
         });
         connect(generate_, &QPushButton::clicked, this, [this] {
-            const QString candidate = QString::fromStdString(codec_cipher::generatePassword());
+            std::string generated = codec_cipher::generatePassword();
+            QString candidate = QString::fromStdString(generated);
+            eraseBytes(generated.data(), generated.size());
+            generated.clear();
             QDialog dialog(this);
             dialog.setWindowTitle("Save generated password");
             auto* layout = new QVBoxLayout(&dialog);
@@ -171,6 +213,9 @@ public:
                 password_->setText(candidate);
                 confirm_->setText(candidate);
             }
+            visible->setText({});
+            eraseBytes(candidate.data(), static_cast<std::size_t>(candidate.size()) * sizeof(QChar));
+            candidate.clear();
         });
         connect(inputBrowse, &QPushButton::clicked, this, [this] {
             const QString chosen = QFileDialog::getOpenFileName(this, "Choose input file");
@@ -210,13 +255,12 @@ private:
     void start() {
         const QString inputText = input_->text();
         const QString outputText = output_->text();
-        const QString passwordText = password_->text();
         const bool encrypt = operation_->currentIndex() == 0;
-        if (inputText.isEmpty() || outputText.isEmpty() || passwordText.isEmpty()) {
+        if (inputText.isEmpty() || outputText.isEmpty() || password_->text().isEmpty()) {
             QMessageBox::warning(this, "Missing information", "Choose input and output files and enter a password.");
             return;
         }
-        if (encrypt && passwordText != confirm_->text()) {
+        if (encrypt && password_->text() != confirm_->text()) {
             QMessageBox::warning(this, "Passwords differ", "The two passwords do not match.");
             return;
         }
@@ -228,7 +272,7 @@ private:
             QFile inputFile(inputText);
             if (inputFile.open(QIODevice::ReadOnly) &&
                 inputFile.read(8) == QByteArray("CCFILE1\0", 8)) {
-                for (const QChar character : passwordText) {
+                for (const QChar character : password_->text()) {
                     if (character.unicode() > 0x7f) {
                         QMessageBox::warning(this, "Version 1 password encoding",
                                              "This desktop app accepts ASCII passwords for legacy v1 files."
@@ -245,10 +289,16 @@ private:
 
         const std::filesystem::path inputPath = filePath(inputText);
         const std::filesystem::path outputPath = filePath(outputText);
-        const QByteArray passwordBytes = passwordText.toUtf8();
-        const std::string password(passwordBytes.constData(), passwordBytes.size());
-        password_->clear();
-        confirm_->clear();
+        QString passwordText = password_->text();
+        QByteArray passwordBytes = passwordText.toUtf8();
+        const auto secret = std::make_shared<SecurePassword>(
+            passwordBytes.constData(), static_cast<std::size_t>(passwordBytes.size()));
+        password_->setText({});
+        confirm_->setText({});
+        eraseBytes(passwordBytes.data(), static_cast<std::size_t>(passwordBytes.size()));
+        passwordBytes.clear();
+        eraseBytes(passwordText.data(), static_cast<std::size_t>(passwordText.size()) * sizeof(QChar));
+        passwordText.clear();
         busy_ = true;
         cancellation_ = std::make_shared<std::atomic_bool>(false);
         const auto cancellation = cancellation_;
@@ -280,8 +330,9 @@ private:
                 QMessageBox::critical(this, "File operation failed", error);
             }
         });
-        watcher->setFuture(QtConcurrent::run([this, inputPath, outputPath, password,
+        watcher->setFuture(QtConcurrent::run([this, inputPath, outputPath, secret,
                                               encrypt, cancellation]() -> QString {
+            ErasePasswordOnExit erase{*secret};
             try {
                 codec_cipher::FileOperationOptions options;
                 options.cancel = cancellation.get();
@@ -293,8 +344,8 @@ private:
                         activity_->setValue(value);
                     }, Qt::QueuedConnection);
                 };
-                if (encrypt) codec_cipher::encryptFile(inputPath, outputPath, password, options);
-                else codec_cipher::decryptFile(inputPath, outputPath, password, options);
+                if (encrypt) codec_cipher::encryptFile(inputPath, outputPath, secret->value(), options);
+                else codec_cipher::decryptFile(inputPath, outputPath, secret->value(), options);
                 return {};
             } catch (const std::exception& error) {
                 return QString::fromUtf8(error.what());

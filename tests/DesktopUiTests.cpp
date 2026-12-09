@@ -178,17 +178,23 @@ int main(int argc, char* argv[]) {
         const QString unicodePassword = QString::fromUtf8("mémoire 水 2026");
         input->setText("  source.bin");
         output->setText("  encrypted.ccf");
-        password->setText(unicodePassword);
-        confirm->setText("different password");
+        password->insert(unicodePassword);
+        confirm->insert("different password");
         run->click();
         require(sawMismatchWarning && !QFile::exists("  encrypted.ccf"),
                 "Desktop accepted mismatched encryption passwords");
-        confirm->setText(unicodePassword);
+        confirm->setText({});
+        confirm->insert(unicodePassword);
         run->click();
         require(waitUntil([&] { return status->text() == "Encryption complete." && run->isEnabled(); }, 30000),
                 "Desktop encryption did not complete");
         require(password->text().isEmpty() && confirm->text().isEmpty(),
                 "Desktop retained the password in its fields");
+        password->undo();
+        confirm->undo();
+        require(password->text().isEmpty() && confirm->text().isEmpty() &&
+                !password->isUndoAvailable() && !confirm->isUndoAvailable(),
+                "Desktop password fields retained an undoable secret");
         require(sawPartialProgress, "Desktop did not show partial file progress");
         require(!activity->isVisible(), "Desktop progress bar remained visible");
         QFile encrypted("  encrypted.ccf");
@@ -213,6 +219,9 @@ int main(int argc, char* argv[]) {
         run->click();
         require(waitUntil([&] { return status->text() == "Decryption complete." && run->isEnabled(); }, 30000),
                 "Desktop decryption did not complete");
+        password->undo();
+        require(password->text().isEmpty() && !password->isUndoAvailable(),
+                "Desktop decryption password remained in undo history");
         QFile recovered("  recovered.bin");
         require(recovered.open(QIODevice::ReadOnly), "Desktop did not create recovered output");
         require(recovered.readAll() == original, "Desktop recovered different bytes");
