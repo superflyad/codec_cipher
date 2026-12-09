@@ -9,7 +9,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Initial security evidence and an independent Python/OpenSSL format verifier.
 - [x] Cross-platform AES-GCM backend for v1 validated by Windows, macOS, and Ubuntu CI, including the fixed compatibility fixture.
 - [x] Initial Qt desktop target passes Linux and macOS CI build/smoke gates plus a local Windows build/smoke test. A Windows v2 UI round trip with a Unicode password recovered the exact bytes and passed a separate verifier.
-- [x] Windows preview ZIP built and smoke tested on a separate Windows CI runner after checksum and bundled-runtime checks. An Ubuntu 26.04 `.deb` installs and starts on a separate runner after checksum verification. The macOS preview archive builds in CI with Homebrew dependencies. Release packaging remains open.
+- [x] Windows ZIP, Ubuntu 26.04 `.deb`, and macOS app bundle preview packages all pass checksum and launch checks on separate CI runners. The macOS bundle has no linked Homebrew library paths in the tested archive. Release packaging remains open.
 - [x] Record-level progress and cooperative cancellation in the core and desktop UI; cancellation removes its temporary file on ordinary exit.
 - [x] Implemented an experimental [v2 format with Argon2id](file_cipher_v2.md) and kept v1 decryption. The independent v2 fixture, RFC known-answer test, and Windows/macOS/Ubuntu core CI pass; independent review remains open.
 - [x] Added a desktop generated-password flow using 32 bytes from the operating system RNG and an explicit save acknowledgement. Windows UI behavior and core encoding were checked locally; other desktop systems remain to be checked.

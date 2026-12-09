@@ -69,7 +69,7 @@ This target exercises the production header and record-length checks without run
 
 ## Desktop preview packages
 
-Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, and available dependency notices from vcpkg. The Linux CI build produces a `.deb` for Ubuntu 26.04 whose system library dependencies are derived by `dpkg-shlibdeps`, plus a TGZ preview. The macOS preview archive currently requires Qt 6, OpenSSL, and Argon2 installed on the target system. These are experimental previews; self-contained macOS deployment, package notices, and the release gates in [product_roadmap.md](product_roadmap.md) remain open.
+Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, and available dependency notices from vcpkg. The Linux CI build produces a `.deb` for Ubuntu 26.04 whose system library dependencies are derived by `dpkg-shlibdeps`, plus a TGZ preview. The macOS CI build produces a `.app` bundle in a TGZ with its linked Qt, Argon2, OpenSSL, and other Homebrew libraries plus the required platform plugins. Each preview package has a SHA-256 manifest and a separate-runner smoke check. These are experimental previews; signing or notarization, complete dependency notices, interactive clean-system testing, and the release gates in [product_roadmap.md](product_roadmap.md) remain open.
 
 ## Directory Responsibilities
 

@@ -116,7 +116,7 @@ The program prompts for a password (and confirmation while encrypting). Output f
 
 For the evidence gathered so far and its limits, see [the security evidence report](docs/security_evidence.md). A separate Python verifier in `tools/verify_ccf.py` can compare a `.ccf` file with a known original using a second AES-GCM implementation.
 
-The [file-encryption threat model](docs/threat_model.md) describes what the app aims to protect and the release work that remains.
+The [file-encryption threat model](docs/threat_model.md) describes what the app aims to protect and the release work that remains. Use the [security policy](SECURITY.md) to report a vulnerability privately.
 
 Saved objects are written to `saves/` as `.ccobj` files. Generated save files are ignored by Git, while `saves/.gitkeep` preserves the directory.
 
