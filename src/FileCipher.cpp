@@ -539,7 +539,8 @@ public:
         }
 #elif defined(__APPLE__)
         if (anonymous_) {
-            if (::fclonefileat(fd_, AT_FDCWD, target_.c_str(), 0) != 0) {
+            if (::fclonefileat(fd_, AT_FDCWD, target_.c_str(),
+                               CLONE_NOFOLLOW_ANY) != 0) {
                 throw std::system_error(errno, std::generic_category(),
                                         "Could not publish output without overwriting another file");
             }
