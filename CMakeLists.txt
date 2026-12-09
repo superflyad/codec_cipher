@@ -101,22 +101,23 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
         set_tests_properties(desktop_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
 
+    if((WIN32 OR APPLE) AND Qt6_VERSION VERSION_EQUAL "6.8.3")
+        set(qtbase_notice_dir "${CMAKE_INSTALL_DATADIR}/doc/codec_cipher/licenses/qtbase-6.8.3")
+        install(DIRECTORY third_party/qtbase-6.8.3/LICENSES
+            DESTINATION "${qtbase_notice_dir}")
+        install(FILES third_party/qtbase-6.8.3/README.md
+            DESTINATION "${qtbase_notice_dir}")
+        file(TO_CMAKE_PATH "$ENV{QT_ROOT_DIR}/sbom/qtbase-6.8.3.spdx.json" qtbase_sdk_sbom)
+        if(EXISTS "${qtbase_sdk_sbom}")
+            install(FILES "${qtbase_sdk_sbom}"
+                DESTINATION "${qtbase_notice_dir}")
+        endif()
+    endif()
+
     if(WIN32)
         install(TARGETS codec_cipher_desktop
             RUNTIME_DEPENDENCY_SET desktop_runtime_deps
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-        if(Qt6_VERSION VERSION_EQUAL "6.8.3")
-            set(qtbase_notice_dir "${CMAKE_INSTALL_DATADIR}/doc/codec_cipher/licenses/qtbase-6.8.3")
-            install(DIRECTORY third_party/qtbase-6.8.3/LICENSES
-                DESTINATION "${qtbase_notice_dir}")
-            install(FILES third_party/qtbase-6.8.3/README.md
-                DESTINATION "${qtbase_notice_dir}")
-            file(TO_CMAKE_PATH "$ENV{QT_ROOT_DIR}/sbom/qtbase-6.8.3.spdx.json" qtbase_sdk_sbom)
-            if(EXISTS "${qtbase_sdk_sbom}")
-                install(FILES "${qtbase_sdk_sbom}"
-                    DESTINATION "${qtbase_notice_dir}")
-            endif()
-        endif()
         install(FILES "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>"
             DESTINATION ${CMAKE_INSTALL_BINDIR}/platforms)
         install(RUNTIME_DEPENDENCY_SET desktop_runtime_deps

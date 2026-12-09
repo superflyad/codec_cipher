@@ -15,3 +15,7 @@ Before release, collect full notices from the exact Qt SDK and Homebrew bottles 
 ## Windows notice work in progress
 
 The next Windows preview includes the 37 license texts from the verified Qt Base 6.8.3 source archive and `qtbase-6.8.3.spdx.json` from the same-version binary SDK used in CI. The clean-runner package check requires the LGPL and GPL texts, the SBOM, and their provenance note. This is a version-matched starting point for reviewing embedded third-party attributions; it does not close the release notice gate until the exact shipped component obligations have been checked.
+
+## macOS notice work in progress
+
+The macOS CI build is moving from a changing Homebrew Qt formula to the same pinned Qt Base 6.8.3 SDK. Its next package check requires the matching license texts and binary SBOM. Homebrew Argon2, OpenSSL, and any libraries collected transitively into the `.app` still need exact-version notice review and package coverage.

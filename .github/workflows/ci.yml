@@ -246,10 +246,18 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Install pinned Qt desktop SDK
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.8.3'
+          arch: clang_64
+          cache: true
       - name: Install desktop dependencies
-        run: brew install qt openssl@3 argon2
+        run: brew install openssl@3 argon2
       - name: Configure desktop
-        run: cmake -S . -B build-desktop -DCMAKE_BUILD_TYPE=Release -DCODEC_CIPHER_BUILD_DESKTOP=ON -DCMAKE_PREFIX_PATH="$(brew --prefix qt)" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" -DARGON2_INCLUDE_DIR="$(brew --prefix argon2)/include" -DARGON2_LIBRARY="$(brew --prefix argon2)/lib/libargon2.dylib"
+        run: |
+          test -f "$QT_ROOT_DIR/sbom/qtbase-6.8.3.spdx.json"
+          cmake -S . -B build-desktop -DCMAKE_BUILD_TYPE=Release -DCODEC_CIPHER_BUILD_DESKTOP=ON -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" -DARGON2_INCLUDE_DIR="$(brew --prefix argon2)/include" -DARGON2_LIBRARY="$(brew --prefix argon2)/lib/libargon2.dylib"
       - name: Build desktop
         run: cmake --build build-desktop --config Release --target codec_cipher_desktop desktop_ui_tests --parallel 2
       - name: Desktop interaction and smoke tests
@@ -289,6 +297,13 @@ jobs:
           test -f "$app/Contents/PlugIns/platforms/libqoffscreen.dylib"
           test ! -L "$app/Contents/PlugIns/platforms/libqoffscreen.dylib"
           test ! -L "$app/Contents/PlugIns/platforms/libqcocoa.dylib"
+          qt_notices=$(find unpacked -path '*/share/doc/codec_cipher/licenses/qtbase-6.8.3' -type d -print -quit)
+          test -n "$qt_notices"
+          test -f "$qt_notices/LICENSES/LGPL-3.0-only.txt"
+          test -f "$qt_notices/LICENSES/GPL-3.0-only.txt"
+          test -f "$qt_notices/qtbase-6.8.3.spdx.json"
+          test "$(find "$qt_notices/LICENSES" -maxdepth 1 -type f | wc -l)" -eq 37
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["name"] == "qtbase-6.8.3"' "$qt_notices/qtbase-6.8.3.spdx.json"
           otool -l "$app/Contents/PlugIns/platforms/libqoffscreen.dylib" | grep -F '@loader_path/../../Frameworks'
           while IFS= read -r -d '' candidate; do
             if file "$candidate" | grep -q 'Mach-O'; then
