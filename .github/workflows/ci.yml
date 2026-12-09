@@ -110,6 +110,8 @@ jobs:
       - name: Configure desktop
         shell: pwsh
         run: |
+          $qtSbom = Join-Path $env:QT_ROOT_DIR 'sbom/qtbase-6.8.3.spdx.json'
+          if (-not (Test-Path -LiteralPath $qtSbom)) { throw 'Pinned Qt SDK SBOM is missing' }
           $options = @('-S', '.', '-B', 'build-desktop', '-DCODEC_CIPHER_BUILD_DESKTOP=ON')
           $options += "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           $options += "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
@@ -172,6 +174,18 @@ jobs:
           if (-not (Test-Path -LiteralPath (Join-Path $bin 'platforms/qwindows.dll'))) {
             throw 'Qt Windows platform plugin is missing'
           }
+          $qtNotices = Join-Path (Split-Path $bin -Parent) 'share/doc/codec_cipher/licenses/qtbase-6.8.3'
+          foreach ($name in @('LICENSES/LGPL-3.0-only.txt', 'LICENSES/GPL-3.0-only.txt',
+                              'qtbase-6.8.3.spdx.json', 'README.md')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $qtNotices $name))) {
+              throw "Pinned Qt notice is missing: $name"
+            }
+          }
+          if (@(Get-ChildItem -LiteralPath (Join-Path $qtNotices 'LICENSES') -File).Count -ne 37) {
+            throw 'Pinned Qt license text set is incomplete'
+          }
+          $qtSbom = Get-Content -LiteralPath (Join-Path $qtNotices 'qtbase-6.8.3.spdx.json') -Raw | ConvertFrom-Json
+          if ($qtSbom.name -ne 'qtbase-6.8.3') { throw 'Bundled Qt SBOM has the wrong version' }
           $smoke = Start-Process -FilePath $application.FullName -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden
           if ($smoke.ExitCode -ne 0) { throw "Fresh-runner smoke test failed: $($smoke.ExitCode)" }
 
