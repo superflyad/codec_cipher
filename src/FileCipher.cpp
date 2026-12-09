@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -345,9 +346,25 @@ public:
             path_ = target_;
             path_ += ".tmp." + hex;
 #ifdef _WIN32
-            file_ = CreateFileW(path_.c_str(), GENERIC_WRITE, 0, security_.attributes(), CREATE_NEW,
+            const DWORD access = GENERIC_WRITE | (plaintext ? DELETE : 0);
+            file_ = CreateFileW(path_.c_str(), access, 0, security_.attributes(), CREATE_NEW,
                                 FILE_ATTRIBUTE_TEMPORARY, nullptr);
-            if (file_ != INVALID_HANDLE_VALUE) return;
+            if (file_ != INVALID_HANDLE_VALUE) {
+                if (plaintext) {
+                    FILE_DISPOSITION_INFO disposition{TRUE};
+                    if (!SetFileInformationByHandle(file_, FileDispositionInfo,
+                                                    &disposition, sizeof(disposition))) {
+                        const DWORD markError = GetLastError();
+                        CloseHandle(file_);
+                        file_ = INVALID_HANDLE_VALUE;
+                        DeleteFileW(path_.c_str());
+                        throw std::system_error(markError, std::system_category(),
+                                                "Could not protect temporary plaintext from a crash");
+                    }
+                    deleteOnClose_ = true;
+                }
+                return;
+            }
             const DWORD error = GetLastError();
             if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS) {
                 throw std::system_error(error, std::system_category(), "Could not create temporary output");
@@ -399,6 +416,49 @@ public:
     void commit() {
 #ifdef _WIN32
         if (!FlushFileBuffers(file_)) throw std::runtime_error("Could not flush output file");
+        if (deleteOnClose_) {
+            // A crash during writing closes the handle and deletes the temp.
+            // Clearing this mark immediately before rename leaves a brief
+            // publication window; handle-based rename keeps it as short as
+            // the platform API permits and never replaces a destination.
+            const std::size_t prefixBytes = offsetof(FILE_RENAME_INFO, FileName) +
+                                            sizeof(wchar_t);
+            if (target_.native().size() >
+                (std::numeric_limits<DWORD>::max() - prefixBytes) / sizeof(wchar_t)) {
+                throw std::runtime_error("Output path is too long");
+            }
+            const std::size_t nameBytes = target_.native().size() * sizeof(wchar_t);
+            const std::size_t bufferSize = prefixBytes + nameBytes;
+            std::vector<std::uint8_t> buffer(bufferSize);
+            auto* rename = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+            rename->ReplaceIfExists = FALSE;
+            rename->RootDirectory = nullptr;
+            rename->FileNameLength = static_cast<DWORD>(nameBytes);
+            std::memcpy(rename->FileName, target_.c_str(), nameBytes);
+            FILE_DISPOSITION_INFO disposition{FALSE};
+            if (!SetFileInformationByHandle(file_, FileDispositionInfo,
+                                            &disposition, sizeof(disposition))) {
+                throw std::system_error(GetLastError(), std::system_category(),
+                                        "Could not prepare temporary plaintext for publication");
+            }
+            deleteOnClose_ = false;
+            if (!SetFileInformationByHandle(file_, FileRenameInfo, rename,
+                                            static_cast<DWORD>(buffer.size()))) {
+                const DWORD renameError = GetLastError();
+                disposition.DeleteFile = TRUE;
+                deleteOnClose_ = SetFileInformationByHandle(file_, FileDispositionInfo,
+                                                             &disposition, sizeof(disposition)) != 0;
+                throw std::system_error(renameError, std::system_category(),
+                                        "Could not publish output without overwriting another file");
+            }
+            committed_ = true;
+            if (!CloseHandle(file_)) {
+                file_ = INVALID_HANDLE_VALUE;
+                throw std::runtime_error("Output saved but could not close temporary handle");
+            }
+            file_ = INVALID_HANDLE_VALUE;
+            return;
+        }
         if (!CloseHandle(file_)) throw std::runtime_error("Could not close output file");
         file_ = INVALID_HANDLE_VALUE;
         if (!MoveFileExW(path_.c_str(), target_.c_str(), MOVEFILE_WRITE_THROUGH)) {
@@ -549,6 +609,7 @@ private:
     bool committed_ = false;
 #ifdef _WIN32
     HANDLE file_ = INVALID_HANDLE_VALUE;
+    bool deleteOnClose_ = false;
 #else
     int fd_ = -1;
 #ifdef __linux__

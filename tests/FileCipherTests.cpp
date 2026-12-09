@@ -85,6 +85,37 @@ void requirePrivateWindowsAcl(const fs::path& path) {
     LocalFree(descriptor);
     require(privateAcl, "Windows output ACL grants access beyond the current user");
 }
+
+void requireWindowsCrashCleanup(const fs::path& sealed, const fs::path& directory) {
+    const fs::path output = directory / "crash-recovered.bin";
+    std::array<wchar_t, 32768> executable{};
+    const DWORD length = GetModuleFileNameW(nullptr, executable.data(),
+                                            static_cast<DWORD>(executable.size()));
+    require(length > 0 && length < executable.size(), "Could not locate crash-test executable");
+    std::wstring command = L"\"" + std::wstring(executable.data(), length) +
+                           L"\" --crash-decrypt \"" + sealed.wstring() +
+                           L"\" \"" + output.wstring() + L"\"";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    require(CreateProcessW(executable.data(), command.data(), nullptr, nullptr,
+                           FALSE, CREATE_NO_WINDOW, nullptr, nullptr,
+                           &startup, &process) != 0,
+            "Could not launch crash-test process");
+    const DWORD wait = WaitForSingleObject(process.hProcess, 30000);
+    if (wait != WAIT_OBJECT_0) TerminateProcess(process.hProcess, 91);
+    DWORD exitCode = 0;
+    const BOOL gotExitCode = GetExitCodeProcess(process.hProcess, &exitCode);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    require(wait == WAIT_OBJECT_0 && gotExitCode && exitCode == 88,
+            "Crash test did not reach the plaintext write pass");
+    require(!fs::exists(output), "Abrupt decryption exit published partial plaintext");
+    for (const auto& entry : fs::directory_iterator(directory)) {
+        require(entry.path().filename().string().rfind("crash-recovered.bin.tmp.", 0) != 0,
+                "Abrupt decryption exit left a named plaintext file");
+    }
+}
 #endif
 
 template<class Action>
@@ -106,7 +137,26 @@ void expectCancelled(Action action, const fs::path& output) {
     require(!fs::exists(output), "Cancelled operation left an output behind");
 }
 
-int main() {
+#ifdef _WIN32
+int wmain(int argc, wchar_t* argv[]) {
+    if (argc == 4 && std::wstring(argv[1]) == L"--crash-decrypt") {
+        codec_cipher::FileOperationOptions options;
+        options.progress = [](std::uint64_t done, std::uint64_t total) {
+            if (done > total / 2 && done < total) {
+                TerminateProcess(GetCurrentProcess(), 88);
+            }
+        };
+        try {
+            codec_cipher::decryptFile(fs::path(argv[2]), fs::path(argv[3]),
+                                      "correct horse battery staple example", options);
+        } catch (const std::exception&) { return 89; }
+        return 90;
+    }
+#else
+int main(int argc, char* argv[]) {
+    (void)argc;
+    (void)argv;
+#endif
     try {
         const std::array<std::uint8_t, 4> finalLength{};
         const auto finalShape = codec_cipher::format::parseRecordLength(
@@ -235,6 +285,21 @@ int main() {
                 codec_cipher::decryptFile(sealed, recovered, password);
                 require(readFile(recovered) == bytes, "File did not recover exactly");
 #ifdef _WIN32
+                if (size == 17) {
+                    const fs::path previousDirectory = fs::current_path();
+                    const fs::path relativeOutput = fs::path("  relative recovered.bin");
+                    fs::current_path(directory);
+                    try {
+                        codec_cipher::decryptFile(sealed, relativeOutput, password);
+                        require(readFile(relativeOutput) == bytes,
+                                "Relative Windows output did not recover exactly");
+                        fs::remove(relativeOutput);
+                    } catch (...) {
+                        fs::current_path(previousDirectory);
+                        throw;
+                    }
+                    fs::current_path(previousDirectory);
+                }
                 requirePrivateWindowsAcl(sealed);
                 requirePrivateWindowsAcl(recovered);
 #endif
@@ -388,6 +453,9 @@ int main() {
                                     "Abrupt decryption exit left a named plaintext file");
                         }
                     }
+#endif
+#ifdef _WIN32
+                    requireWindowsCrashCleanup(sealed, directory);
 #endif
                     encrypted = readFile(sealed);
                     encrypted[20] ^= 1; // salt is part of the authenticated header
