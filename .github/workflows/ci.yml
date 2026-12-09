@@ -171,7 +171,7 @@ jobs:
           if ($smoke.ExitCode -ne 0) { throw "Fresh-runner smoke test failed: $($smoke.ExitCode)" }
 
   desktop-linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - name: Install desktop dependencies
@@ -205,7 +205,7 @@ jobs:
 
   desktop-linux-clean-smoke:
     needs: desktop-linux
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Download Debian preview package
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
