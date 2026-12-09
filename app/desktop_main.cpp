@@ -191,8 +191,8 @@ protected:
 
 private:
     void start() {
-        const QString inputText = input_->text().trimmed();
-        const QString outputText = output_->text().trimmed();
+        const QString inputText = input_->text();
+        const QString outputText = output_->text();
         const QString passwordText = password_->text();
         const bool encrypt = operation_->currentIndex() == 0;
         if (inputText.isEmpty() || outputText.isEmpty() || passwordText.isEmpty()) {

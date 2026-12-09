@@ -186,9 +186,9 @@ jobs:
         run: cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
       - name: Inspect Debian package dependencies
         run: |
-          deb=$(rg --files build-desktop/packages -g '*.deb' | head -n 1)
-          test -n "$deb"
-          dependencies=$(dpkg-deb --field "$deb" Depends)
+          debs=(build-desktop/packages/*.deb)
+          test -f "${debs[0]}"
+          dependencies=$(dpkg-deb --field "${debs[0]}" Depends)
           test -n "$dependencies"
           echo "Debian package dependencies: $dependencies"
       - name: Record Debian preview SHA-256
@@ -217,7 +217,7 @@ jobs:
           (cd downloaded && sha256sum -c SHA256SUMS.deb)
           sudo apt-get update
           sudo apt-get install -y ./downloaded/*.deb
-          app=$(dpkg -L project-codec-cipher | rg '/codec_cipher_desktop$' | head -n 1)
+          app=$(dpkg -L project-codec-cipher | awk '/\/codec_cipher_desktop$/ {print; exit}')
           test -n "$app"
           QT_QPA_PLATFORM=offscreen "$app" --smoke-test
 
