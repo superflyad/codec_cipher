@@ -109,14 +109,19 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
         qt_generate_deploy_app_script(
             TARGET codec_cipher_desktop
             OUTPUT_SCRIPT mac_qt_deploy_script
-            NO_TRANSLATIONS)
+            NO_TRANSLATIONS
+            DEPLOY_TOOL_OPTIONS -no-plugins -no-codesign)
         install(SCRIPT "${mac_qt_deploy_script}")
-        if(TARGET Qt6::QOffscreenIntegrationPlugin)
-            install(FILES "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>"
+        foreach(plugin IN ITEMS QCocoaIntegrationPlugin QOffscreenIntegrationPlugin)
+            if(NOT TARGET Qt6::${plugin})
+                message(FATAL_ERROR "Required macOS platform plugin target is missing: Qt6::${plugin}")
+            endif()
+            install(FILES "$<TARGET_FILE:Qt6::${plugin}>"
                 DESTINATION codec_cipher_desktop.app/Contents/PlugIns/platforms)
-        endif()
+        endforeach()
         get_filename_component(CODEC_ARGON2_LIB_DIR "${ARGON2_LIBRARY}" DIRECTORY)
         get_filename_component(CODEC_OPENSSL_LIB_DIR "${OPENSSL_CRYPTO_LIBRARY}" DIRECTORY)
+        get_filename_component(CODEC_QT_LIB_DIR "${Qt6_DIR}/../.." ABSOLUTE)
         configure_file(cmake/FixMacBundle.cmake.in
             "${CMAKE_CURRENT_BINARY_DIR}/FixMacBundle.cmake" @ONLY)
         install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/FixMacBundle.cmake")
