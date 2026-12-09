@@ -16,6 +16,13 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <aclapi.h>
+#endif
+
 namespace fs = std::filesystem;
 
 void require(bool condition, const char* message) {
@@ -35,6 +42,43 @@ void writeFile(const fs::path& path, const std::vector<std::uint8_t>& bytes) {
               static_cast<std::streamsize>(bytes.size()));
     require(bool(out), "Could not write test file");
 }
+
+#ifdef _WIN32
+void requirePrivateWindowsAcl(const fs::path& path) {
+    HANDLE token = nullptr;
+    require(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token) != 0,
+            "Could not inspect current Windows user");
+    DWORD tokenSize = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &tokenSize);
+    std::vector<std::uint64_t> tokenData((tokenSize + 7) / 8);
+    const BOOL gotUser = GetTokenInformation(token, TokenUser, tokenData.data(),
+                                             tokenSize, &tokenSize);
+    CloseHandle(token);
+    require(gotUser != 0, "Could not read current Windows user");
+    const PSID user = reinterpret_cast<TOKEN_USER*>(tokenData.data())->User.Sid;
+
+    HANDLE file = CreateFileW(path.c_str(), READ_CONTROL,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    require(file != INVALID_HANDLE_VALUE, "Could not inspect output permissions");
+    PACL acl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    const DWORD result = GetSecurityInfo(file, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                         nullptr, nullptr, &acl, nullptr, &descriptor);
+    CloseHandle(file);
+    require(result == ERROR_SUCCESS, "Could not read output permissions");
+    SECURITY_DESCRIPTOR_CONTROL control{};
+    DWORD revision = 0;
+    void* ace = nullptr;
+    const bool privateAcl = GetSecurityDescriptorControl(descriptor, &control, &revision) &&
+                            (control & SE_DACL_PROTECTED) && acl && acl->AceCount == 1 &&
+                            GetAce(acl, 0, &ace) &&
+                            static_cast<ACE_HEADER*>(ace)->AceType == ACCESS_ALLOWED_ACE_TYPE &&
+                            EqualSid(&static_cast<ACCESS_ALLOWED_ACE*>(ace)->SidStart, user);
+    LocalFree(descriptor);
+    require(privateAcl, "Windows output ACL grants access beyond the current user");
+}
+#endif
 
 template<class Action>
 void expectRejected(Action action, const fs::path& output) {
@@ -183,6 +227,10 @@ int main() {
                                    "CCFILE2\0"), "Default writer did not use v2");
                 codec_cipher::decryptFile(sealed, recovered, password);
                 require(readFile(recovered) == bytes, "File did not recover exactly");
+#ifdef _WIN32
+                requirePrivateWindowsAcl(sealed);
+                requirePrivateWindowsAcl(recovered);
+#endif
 #ifndef _WIN32
                 const auto unsafePermissions = fs::perms::group_all | fs::perms::others_all;
                 require((fs::status(sealed).permissions() & unsafePermissions) == fs::perms::none,

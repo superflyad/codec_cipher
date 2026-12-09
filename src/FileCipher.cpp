@@ -21,6 +21,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
+#include <aclapi.h>
 #else
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -320,7 +321,7 @@ public:
             path_ = target_;
             path_ += ".tmp." + hex;
 #ifdef _WIN32
-            file_ = CreateFileW(path_.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+            file_ = CreateFileW(path_.c_str(), GENERIC_WRITE, 0, security_.attributes(), CREATE_NEW,
                                 FILE_ATTRIBUTE_TEMPORARY, nullptr);
             if (file_ != INVALID_HANDLE_VALUE) return;
             const DWORD error = GetLastError();
@@ -404,6 +405,71 @@ public:
     }
 
 private:
+#ifdef _WIN32
+    class PrivateFileSecurity {
+    public:
+        PrivateFileSecurity() {
+            HANDLE token = nullptr;
+            if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+                throw std::system_error(GetLastError(), std::system_category(),
+                                        "Could not inspect current Windows user");
+            }
+            DWORD size = 0;
+            GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+            if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || size == 0) {
+                const DWORD error = GetLastError();
+                CloseHandle(token);
+                throw std::system_error(error, std::system_category(),
+                                        "Could not size current Windows user token");
+            }
+            std::vector<std::uint64_t> buffer((size + 7) / 8);
+            if (!GetTokenInformation(token, TokenUser, buffer.data(), size, &size)) {
+                const DWORD error = GetLastError();
+                CloseHandle(token);
+                throw std::system_error(error, std::system_category(),
+                                        "Could not read current Windows user token");
+            }
+            CloseHandle(token);
+
+            EXPLICIT_ACCESSW access{};
+            access.grfAccessPermissions = FILE_ALL_ACCESS;
+            access.grfAccessMode = SET_ACCESS;
+            access.grfInheritance = NO_INHERITANCE;
+            access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+            access.Trustee.TrusteeType = TRUSTEE_IS_USER;
+            access.Trustee.ptstrName = reinterpret_cast<LPWSTR>(
+                reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid);
+            const DWORD result = SetEntriesInAclW(1, &access, nullptr, &acl_);
+            if (result != ERROR_SUCCESS) {
+                if (acl_) LocalFree(acl_);
+                throw std::system_error(result, std::system_category(),
+                                        "Could not create private output permissions");
+            }
+            if (!InitializeSecurityDescriptor(&descriptor_, SECURITY_DESCRIPTOR_REVISION) ||
+                !SetSecurityDescriptorDacl(&descriptor_, TRUE, acl_, FALSE) ||
+                !SetSecurityDescriptorControl(&descriptor_, SE_DACL_PROTECTED,
+                                              SE_DACL_PROTECTED)) {
+                const DWORD error = GetLastError();
+                LocalFree(acl_);
+                throw std::system_error(error, std::system_category(),
+                                        "Could not protect output permissions");
+            }
+            attributes_.nLength = sizeof(attributes_);
+            attributes_.lpSecurityDescriptor = &descriptor_;
+            attributes_.bInheritHandle = FALSE;
+        }
+
+        ~PrivateFileSecurity() { if (acl_) LocalFree(acl_); }
+        PrivateFileSecurity(const PrivateFileSecurity&) = delete;
+        PrivateFileSecurity& operator=(const PrivateFileSecurity&) = delete;
+        SECURITY_ATTRIBUTES* attributes() { return &attributes_; }
+
+    private:
+        PACL acl_ = nullptr;
+        SECURITY_DESCRIPTOR descriptor_{};
+        SECURITY_ATTRIBUTES attributes_{};
+    } security_;
+#endif
     std::filesystem::path target_;
     std::filesystem::path path_;
     bool committed_ = false;

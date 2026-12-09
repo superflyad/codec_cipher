@@ -82,6 +82,10 @@ The decryption target uses the public password from the fixed test fixture. It c
 
 Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, and available dependency notices from vcpkg. The Linux CI build produces a `.deb` for Ubuntu 26.04 whose system library dependencies are derived by `dpkg-shlibdeps`, plus a TGZ preview. The macOS CI build produces a `.app` bundle in a TGZ with its linked Qt, Argon2, OpenSSL, and other Homebrew libraries plus the required platform plugins. Each preview package has a SHA-256 manifest and a separate-runner smoke check. These are experimental previews; signing or notarization, complete dependency notices, interactive clean-system testing, and the release gates in [product_roadmap.md](product_roadmap.md) remain open.
 
+## Direct main promotion
+
+Before a direct push to `main`, build the desktop and run all local tests, then push the exact commit to `task/preflight` without opening a pull request. CI runs the Windows, macOS, and Ubuntu builds, sanitizer and fuzz tests, desktop interactions, and clean-runner package checks on that branch. Once all ten jobs pass, run `pwsh tools/promote-main.ps1` from a clean local `main` branch. The script checks that the preflight branch and successful CI run match `HEAD`, verifies each required job, confirms that `main` can fast-forward, and then pushes that commit to `main`. GitHub Actions runs again on `main` after the push.
+
 ## Directory Responsibilities
 
 - `app/` contains the application entry point and command-line interaction wiring.
