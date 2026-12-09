@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
@@ -19,6 +20,7 @@
 #include <QThread>
 #include <QTimer>
 
+#include <array>
 #include <functional>
 #include <iostream>
 #include <stdexcept>
@@ -38,6 +40,16 @@ bool waitUntil(const std::function<bool()>& condition, int timeoutMs) {
         QThread::msleep(10);
     }
     return condition();
+}
+
+void sendTab(Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    QWidget* focused = QApplication::focusWidget();
+    require(focused != nullptr, "No widget has keyboard focus");
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_Tab, modifiers);
+    QApplication::sendEvent(focused, &press);
+    QKeyEvent release(QEvent::KeyRelease, Qt::Key_Tab, modifiers);
+    QApplication::sendEvent(focused, &release);
+    QCoreApplication::processEvents();
 }
 
 struct RestoreDirectory {
@@ -84,17 +96,41 @@ int main(int argc, char* argv[]) {
                 password->accessibleName() == "Password" &&
                 confirm->accessibleName() == "Confirm password" &&
                 generate->accessibleName() == "Generate password" &&
+                run->accessibleName() == "Encrypt file" &&
+                cancel->accessibleName() == "Cancel file operation" &&
                 status->accessibleName() == "Operation status" &&
                 activity->accessibleName() == "File operation progress",
                 "A desktop control is missing its accessible name");
-        bool foundInputBrowse = false;
-        bool foundOutputBrowse = false;
+        QPushButton* inputBrowse = nullptr;
+        QPushButton* outputBrowse = nullptr;
         for (auto* button : window->findChildren<QPushButton*>()) {
-            foundInputBrowse |= button->accessibleName() == "Browse for input file";
-            foundOutputBrowse |= button->accessibleName() == "Browse for output file";
+            if (button->accessibleName() == "Browse for input file") inputBrowse = button;
+            if (button->accessibleName() == "Browse for output file") outputBrowse = button;
         }
-        require(foundInputBrowse && foundOutputBrowse,
+        require(inputBrowse && outputBrowse,
                 "The file browse buttons are indistinguishable to accessibility tools");
+        window->activateWindow();
+        operation->setFocus(Qt::TabFocusReason);
+        QCoreApplication::processEvents();
+        require(QApplication::focusWidget() == operation, "Action did not receive keyboard focus");
+        for (QWidget* next : std::array<QWidget*, 8>{input, inputBrowse, output,
+                                                     outputBrowse, password, generate,
+                                                     confirm, run}) {
+            sendTab();
+            require(QApplication::focusWidget() == next,
+                    "Tab did not follow the file form's visual order");
+        }
+        sendTab(Qt::ShiftModifier);
+        require(QApplication::focusWidget() == confirm,
+                "Shift+Tab did not return to password confirmation");
+        operation->setCurrentIndex(1);
+        require(run->accessibleName() == "Decrypt file", "Decrypt action has the wrong accessible name");
+        password->setFocus(Qt::TabFocusReason);
+        sendTab();
+        require(QApplication::focusWidget() == run,
+                "Decrypt tab order did not skip hidden encryption controls");
+        operation->setCurrentIndex(0);
+        require(run->accessibleName() == "Encrypt file", "Encrypt action has the wrong accessible name");
 
         const auto generatedPasswordDialog = []() -> QDialog* {
             for (QWidget* topLevel : QApplication::topLevelWidgets()) {

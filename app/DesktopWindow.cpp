@@ -165,8 +165,10 @@ public:
         stack->addWidget(activity_);
         run_ = new QPushButton("Encrypt file", center);
         run_->setObjectName("run");
+        run_->setAccessibleName("Encrypt file");
         cancel_ = new QPushButton("Cancel", center);
         cancel_->setObjectName("cancel");
+        cancel_->setAccessibleName("Cancel file operation");
         cancel_->setEnabled(false);
         auto* actions = new QHBoxLayout();
         actions->addWidget(run_);
@@ -174,12 +176,19 @@ public:
         stack->addLayout(actions);
         setCentralWidget(center);
 
+        for (QPushButton* button : {inputBrowse, outputBrowse, generate_, run_, cancel_}) {
+            button->setFocusPolicy(Qt::StrongFocus);
+        }
+        QWidget::setTabOrder({operation_, input_, inputBrowse, output_, outputBrowse,
+                              password_, generate_, confirm_, run_, cancel_});
+
         connect(operation_, &QComboBox::currentIndexChanged, this, [this](int index) {
             const bool encrypt = index == 0;
             confirm_->setVisible(encrypt);
             confirmLabel_->setVisible(encrypt);
             generate_->setVisible(encrypt);
             run_->setText(encrypt ? "Encrypt file" : "Decrypt file");
+            run_->setAccessibleName(encrypt ? "Encrypt file" : "Decrypt file");
         });
         connect(generate_, &QPushButton::clicked, this, [this] {
             std::string generated = codec_cipher::generatePassword();

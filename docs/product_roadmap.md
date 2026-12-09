@@ -21,6 +21,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Added a 256 MiB streaming recovery test with byte-for-byte comparison; Linux runs it under a 192 MiB address-space cap. Larger sizes and additional storage-failure cases remain open.
 - [x] Enabled private vulnerability reporting for the repository and added a [security policy](../SECURITY.md) for confidential findings.
 - [x] Automated Qt interaction tests passed on Windows, macOS, and Ubuntu: multi-record binary recovery with a Unicode password, paths beginning with spaces, visible partial progress, wrong-password refusal, and UI cancellation with temporary-file cleanup.
+- [x] Added an explicit desktop Tab order and an automated keyboard-focus and accessible-name check. Manual screen-reader testing remains open.
 - [ ] Complete screen-reader and keyboard testing, broader UI failure-path testing, and release packaging.
 - [ ] Independent security review and release packaging.
 
