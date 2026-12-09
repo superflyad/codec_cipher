@@ -49,7 +49,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 
 ## Gate 4: release
 
-- Produce signed or otherwise verifiable installers/packages for Windows, macOS, and Linux with dependency and license notices.
+- Produce signed or otherwise verifiable installers/packages for Windows, macOS, and Linux with dependency and license notices. The [preview package notice audit](package_notice_audit.md) identifies current gaps.
 - Test install, update, uninstall, and recovery from a prior version on clean machines.
 - Publish reproducible release notes, checksums, compatibility fixtures, and a security-contact process.
 - Mark the product ready only when every gate has evidence. Until then, label builds as experimental.

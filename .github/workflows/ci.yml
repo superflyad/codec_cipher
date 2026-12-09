@@ -196,6 +196,8 @@ jobs:
           dependencies=$(dpkg-deb --field "${debs[0]}" Depends)
           test -n "$dependencies"
           echo "Debian package dependencies: $dependencies"
+          dpkg-deb -x "${debs[0]}" build-desktop/package-audit
+          cmp debian/copyright build-desktop/package-audit/usr/share/doc/project-codec-cipher/copyright
       - name: Record Debian preview SHA-256
         run: (cd build-desktop/packages && sha256sum *.deb > SHA256SUMS)
       - name: Upload Debian preview package

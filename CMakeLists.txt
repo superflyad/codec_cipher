@@ -149,6 +149,8 @@ file(COPY_FILE "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>"
         # relies on the distribution's Qt runtime until a portable bundle exists.
         install(TARGETS codec_cipher_desktop
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+        install(FILES debian/copyright
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/project-codec-cipher)
     endif()
     install(FILES LICENSE README.md SECURITY.md
         docs/file_cipher_v1.md docs/file_cipher_v2.md docs/threat_model.md
