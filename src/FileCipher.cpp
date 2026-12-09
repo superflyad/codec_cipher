@@ -28,6 +28,12 @@
 #include <openssl/rand.h>
 #include <fcntl.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <linux/fs.h>
+#include <sys/syscall.h>
+#elif defined(__APPLE__)
+#include <sys/stdio.h>
+#endif
 #endif
 
 namespace codec_cipher {
@@ -390,6 +396,30 @@ public:
             throw std::system_error(errno, std::generic_category(), "Could not close output file");
         }
         fd_ = -1;
+#ifdef __linux__
+        // On supporting filesystems this publishes and removes the temporary
+        // name in one operation, without replacing a concurrent destination.
+        if (::syscall(SYS_renameat2, AT_FDCWD, path_.c_str(), AT_FDCWD,
+                      target_.c_str(), RENAME_NOREPLACE) == 0) {
+            committed_ = true;
+            return;
+        }
+        if (errno != ENOSYS && errno != EINVAL && errno != EOPNOTSUPP) {
+            throw std::system_error(errno, std::generic_category(),
+                                    "Could not publish output without overwriting another file");
+        }
+#elif defined(__APPLE__)
+        if (::renamex_np(path_.c_str(), target_.c_str(), RENAME_EXCL) == 0) {
+            committed_ = true;
+            return;
+        }
+        if (errno != EINVAL && errno != ENOTSUP) {
+            throw std::system_error(errno, std::generic_category(),
+                                    "Could not publish output without overwriting another file");
+        }
+#endif
+        // A filesystem without exclusive rename still gets no-overwrite
+        // publication; a crash between these calls can leave both names.
         if (::link(path_.c_str(), target_.c_str()) != 0) {
             throw std::system_error(errno, std::generic_category(),
                                     "Could not publish output without overwriting another file");

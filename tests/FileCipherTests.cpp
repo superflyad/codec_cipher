@@ -358,6 +358,45 @@ int main() {
                     catch (const std::exception&) { existingOutputRejected = true; }
                     require(existingOutputRejected, "Existing output was overwritten");
                     require(readFile(recovered) == bytes, "Existing output was changed");
+                    const std::vector<std::uint8_t> raceSentinel{0x43, 0x43, 0x46, 0};
+                    const fs::path racedSealed = directory / "raced.ccf";
+                    bool racedEncryptCreated = false;
+                    codec_cipher::FileOperationOptions racedEncryptOptions;
+                    racedEncryptOptions.progress = [&](std::uint64_t done, std::uint64_t) {
+                        if (done > 0 && !racedEncryptCreated) {
+                            writeFile(racedSealed, raceSentinel);
+                            racedEncryptCreated = true;
+                        }
+                    };
+                    bool racedEncryptRejected = false;
+                    try { codec_cipher::encryptFile(plain, racedSealed, password, racedEncryptOptions); }
+                    catch (const std::exception&) { racedEncryptRejected = true; }
+                    require(racedEncryptCreated && racedEncryptRejected &&
+                            readFile(racedSealed) == raceSentinel,
+                            "Encryption replaced a destination created during processing");
+                    const fs::path racedRecovered = directory / "raced-recovered.bin";
+                    bool racedDecryptCreated = false;
+                    codec_cipher::FileOperationOptions racedDecryptOptions;
+                    racedDecryptOptions.progress = [&](std::uint64_t done, std::uint64_t total) {
+                        if (done > total / 2 && !racedDecryptCreated) {
+                            writeFile(racedRecovered, raceSentinel);
+                            racedDecryptCreated = true;
+                        }
+                    };
+                    bool racedDecryptRejected = false;
+                    try { codec_cipher::decryptFile(sealed, racedRecovered, password, racedDecryptOptions); }
+                    catch (const std::exception&) { racedDecryptRejected = true; }
+                    require(racedDecryptCreated && racedDecryptRejected &&
+                            readFile(racedRecovered) == raceSentinel,
+                            "Decryption replaced a destination created during processing");
+                    for (const auto& entry : fs::directory_iterator(directory)) {
+                        const auto name = entry.path().filename().string();
+                        require(name.rfind("raced.ccf.tmp.", 0) != 0 &&
+                                name.rfind("raced-recovered.bin.tmp.", 0) != 0,
+                                "Destination race left a temporary file");
+                    }
+                    fs::remove(racedSealed);
+                    fs::remove(racedRecovered);
 #ifndef _WIN32
                     const fs::path dangling = directory / "dangling-output";
                     fs::create_symlink(directory / "missing-target", dangling);
