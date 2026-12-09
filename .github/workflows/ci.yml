@@ -87,6 +87,45 @@ jobs:
           cp tests/fixtures/v1_sample.ccf tests/fixtures/v2_sample.ccf build-sanitized/fuzz-corpus/
           build-sanitized/file_format_fuzzer -runs=10000 -max_len=4096 build-sanitized/fuzz-corpus
 
+  desktop-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pinned Qt desktop SDK
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: true
+      - name: Fetch pinned vcpkg registry baseline
+        shell: pwsh
+        run: |
+          git -C $env:VCPKG_INSTALLATION_ROOT fetch origin 94925a40b8eefc2a337321d7816d13fc35f2a6e6 --depth=1
+          git -C $env:VCPKG_INSTALLATION_ROOT show 94925a40b8eefc2a337321d7816d13fc35f2a6e6:versions/baseline.json > $null
+      - name: Configure desktop
+        shell: pwsh
+        run: |
+          $options = @('-S', '.', '-B', 'build-desktop', '-DCODEC_CIPHER_BUILD_DESKTOP=ON')
+          $options += "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          $options += "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
+          cmake @options
+      - name: Build desktop
+        run: cmake --build build-desktop --config Release --target codec_cipher_desktop --parallel 2
+      - name: Smoke test
+        run: ctest --test-dir build-desktop -C Release -R desktop_smoke --output-on-failure
+      - name: Package preview
+        run: cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
+      - name: Smoke test extracted Windows archive
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath build-desktop/packages -Filter '*.zip' | Select-Object -First 1
+          if (-not $archive) { throw 'Windows preview archive was not created' }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath build-desktop/package-smoke
+          $application = Get-ChildItem -LiteralPath build-desktop/package-smoke -Filter codec_cipher_desktop.exe -Recurse | Select-Object -First 1
+          if (-not $application) { throw 'Desktop executable is missing from archive' }
+          $smoke = Start-Process -FilePath $application.FullName -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden
+          if ($smoke.ExitCode -ne 0) { throw "Extracted desktop smoke test failed: $($smoke.ExitCode)" }
+
   desktop-linux:
     runs-on: ubuntu-latest
     steps:

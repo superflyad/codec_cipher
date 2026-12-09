@@ -113,7 +113,8 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
         install(TARGETS codec_cipher_desktop
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     endif()
-    install(FILES LICENSE README.md docs/file_cipher_v1.md docs/file_cipher_v2.md docs/threat_model.md
+    install(FILES LICENSE README.md docs/file_cipher_v1.md docs/file_cipher_v2.md
+        docs/threat_model.md docs/security_evidence.md docs/product_roadmap.md
         DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/codec_cipher)
     if(VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)
         foreach(dependency IN ITEMS qtbase double-conversion zlib md4c pcre2 argon2)

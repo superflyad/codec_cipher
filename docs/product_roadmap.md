@@ -16,7 +16,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Clang AddressSanitizer and UndefinedBehaviorSanitizer CI pass for file-cipher tests; broader fuzzing remains open.
 - [x] Added an initial libFuzzer target for the shared header and record-framing checks. A longer fuzz campaign and full decrypt-path adversarial tests remain open.
 - [x] Prepared an [independent review brief](independent_review_brief.md) with exact source scope, attack questions, reproduction material, and requested finding format. External review remains open.
-- [x] Added full-file authentication before creating plaintext output and reauthentication during writing. Crash cleanup during the writing pass remains open.
+- [x] Added full-file authentication before creating plaintext output and reauthentication during writing; Windows/macOS/Ubuntu core CI pass. Crash cleanup during the writing pass remains open.
 - [ ] Complete cross-platform desktop interaction and packaging; validate cancellation and progress on every supported system.
 - [ ] Independent security review and release packaging.
 
