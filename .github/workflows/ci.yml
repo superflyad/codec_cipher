@@ -298,6 +298,8 @@ jobs:
           test -f "$app/Contents/MacOS/codec_cipher_desktop"
           test -f "$app/Contents/Resources/qt.conf"
           test -f "$app/Contents/PlugIns/platforms/libqoffscreen.dylib"
+          test -f "$app/Contents/Frameworks/libargon2.1.dylib"
+          test -f "$app/Contents/Frameworks/libcrypto.3.dylib"
           test ! -L "$app/Contents/PlugIns/platforms/libqoffscreen.dylib"
           test ! -L "$app/Contents/PlugIns/platforms/libqcocoa.dylib"
           qt_notices=$(find unpacked -path '*/share/doc/codec_cipher/licenses/qtbase-6.8.3' -type d -print -quit)
@@ -307,6 +309,14 @@ jobs:
           test -f "$qt_notices/qtbase-6.8.3.spdx.json"
           test "$(find "$qt_notices/LICENSES" -maxdepth 1 -type f | wc -l)" -eq 37
           python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["name"] == "qtbase-6.8.3"' "$qt_notices/qtbase-6.8.3.spdx.json"
+          argon_notice=$(find unpacked -path '*/share/doc/codec_cipher/licenses/argon2-20190702' -type d -print -quit)
+          openssl_notice=$(find unpacked -path '*/share/doc/codec_cipher/licenses/openssl-3' -type d -print -quit)
+          test -f "$argon_notice/LICENSE"
+          test -f "$argon_notice/README.md"
+          test -f "$openssl_notice/LICENSE.txt"
+          test -f "$openssl_notice/README.md"
+          test "$(shasum -a 256 "$argon_notice/LICENSE" | awk '{print $1}')" = '220f8736a89ff51c92ef3d497f413b48e6cf1df3d6278bc909c6308c78e1718e'
+          test "$(shasum -a 256 "$openssl_notice/LICENSE.txt" | awk '{print $1}')" = '7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a'
           otool -l "$app/Contents/PlugIns/platforms/libqoffscreen.dylib" | grep -F '@loader_path/../../Frameworks'
           while IFS= read -r -d '' candidate; do
             if file "$candidate" | grep -q 'Mach-O'; then

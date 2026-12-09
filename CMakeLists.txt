@@ -126,6 +126,12 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
             POST_EXCLUDE_REGEXES "[/\\\\][Ww][Ii][Nn][Dd][Oo][Ww][Ss][/\\\\][Ss][Yy][Ss][Tt][Ee][Mm]32[/\\\\]"
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     elseif(APPLE)
+        install(FILES third_party/argon2-20190702/LICENSE
+            third_party/argon2-20190702/README.md
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/codec_cipher/licenses/argon2-20190702")
+        install(FILES third_party/openssl-3/LICENSE.txt
+            third_party/openssl-3/README.md
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/codec_cipher/licenses/openssl-3")
         install(TARGETS codec_cipher_desktop
             BUNDLE DESTINATION .
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
