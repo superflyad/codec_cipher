@@ -74,12 +74,18 @@ jobs:
         run: >-
           cmake -S . -B build-sanitized -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_CXX_COMPILER=clang++
+          -DCODEC_CIPHER_BUILD_FUZZER=ON
           -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
           -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined'
       - name: Build file cipher tests
-        run: cmake --build build-sanitized --target file_cipher_tests --parallel 2
+        run: cmake --build build-sanitized --target file_cipher_tests file_format_fuzzer --parallel 2
       - name: Run file cipher tests with sanitizers
         run: ctest --test-dir build-sanitized -R '^file_cipher_tests$' --output-on-failure
+      - name: Fuzz shared header and record framing
+        run: |
+          mkdir -p build-sanitized/fuzz-corpus
+          cp tests/fixtures/v1_sample.ccf tests/fixtures/v2_sample.ccf build-sanitized/fuzz-corpus/
+          build-sanitized/file_format_fuzzer -runs=10000 -max_len=4096 build-sanitized/fuzz-corpus
 
   desktop-linux:
     runs-on: ubuntu-latest

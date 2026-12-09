@@ -1,4 +1,5 @@
 #include "FileCipher.h"
+#include "FileCipherFormat.h"
 
 #include "DimensionalTransform.h"
 
@@ -294,25 +295,6 @@ Header newHeader(std::uint8_t version) {
     return h;
 }
 
-void validateHeader(const Header& h) {
-    constexpr std::uint8_t v1Magic[8] = {'C', 'C', 'F', 'I', 'L', 'E', '1', 0};
-    constexpr std::uint8_t v2Magic[8] = {'C', 'C', 'F', 'I', 'L', 'E', '2', 0};
-    const bool v1 = h.size() == v1HeaderSize &&
-                    std::memcmp(h.data(), v1Magic, 8) == 0 && h[8] == 1 &&
-                    h[9] == 4 && h[10] == 1 && h[11] == 0 &&
-                    get32(h.data() + 12) == iterations && get32(h.data() + 16) == chunkSize;
-    const bool v2 = h.size() == v2HeaderSize &&
-                    std::memcmp(h.data(), v2Magic, 8) == 0 && h[8] == 2 &&
-                    h[9] == 4 && h[10] == 2 && h[11] == 0 &&
-                    get32(h.data() + 12) == argonPasses &&
-                    get32(h.data() + 16) == chunkSize &&
-                    get32(h.data() + 44) == argonMemoryKiB &&
-                    get32(h.data() + 48) == argonLanes;
-    if (!v1 && !v2) {
-        throw std::runtime_error("Unsupported or damaged file header");
-    }
-}
-
 void readExact(std::ifstream& in, void* buffer, std::size_t size) {
     in.read(reinterpret_cast<char*>(buffer), static_cast<std::streamsize>(size));
     if (in.gcount() != static_cast<std::streamsize>(size)) {
@@ -457,6 +439,42 @@ void reportProgress(const FileOperationOptions& options, std::uint64_t done,
 
 } // namespace
 
+namespace format {
+
+std::size_t headerSize(const std::uint8_t* prefix, std::size_t available) {
+    if (available < 8 || !prefix) throw std::runtime_error("Unsupported or damaged file header");
+    if (std::memcmp(prefix, "CCFILE1\0", 8) == 0) return v1HeaderSize;
+    if (std::memcmp(prefix, "CCFILE2\0", 8) == 0) return v2HeaderSize;
+    throw std::runtime_error("Unsupported or damaged file header");
+}
+
+void validateHeader(const std::uint8_t* h, std::size_t size) {
+    if (!h || size < v1HeaderSize) throw std::runtime_error("Unsupported or damaged file header");
+    const bool v1 = size == v1HeaderSize &&
+                    headerSize(h, size) == v1HeaderSize && h[8] == 1 &&
+                    h[9] == 4 && h[10] == 1 && h[11] == 0 &&
+                    get32(h + 12) == iterations && get32(h + 16) == chunkSize;
+    const bool v2 = size == v2HeaderSize &&
+                    headerSize(h, size) == v2HeaderSize && h[8] == 2 &&
+                    h[9] == 4 && h[10] == 2 && h[11] == 0 &&
+                    get32(h + 12) == argonPasses && get32(h + 16) == chunkSize &&
+                    get32(h + 44) == argonMemoryKiB && get32(h + 48) == argonLanes;
+    if (!v1 && !v2) throw std::runtime_error("Unsupported or damaged file header");
+}
+
+RecordShape parseRecordLength(const std::uint8_t* bytes, std::size_t available,
+                              std::uint64_t index) {
+    if (!bytes || available < 4) throw std::runtime_error("Invalid encrypted record");
+    const std::uint32_t original = get32(bytes);
+    if (original > chunkSize || index > std::numeric_limits<std::uint32_t>::max() ||
+        (original != 0 && index == std::numeric_limits<std::uint32_t>::max())) {
+        throw std::runtime_error("Invalid encrypted record");
+    }
+    return {original, (original + 15u) & ~std::size_t{15}, original == 0};
+}
+
+} // namespace format
+
 std::string generatePassword() {
     std::array<std::uint8_t, 32> entropy{};
     randomBytes(entropy.data(), entropy.size());
@@ -547,15 +565,11 @@ void decryptFile(const std::filesystem::path& input,
     if (!in) throw std::runtime_error("Could not open input file");
     std::array<std::uint8_t, 8> prefix{};
     readExact(in, prefix.data(), prefix.size());
-    const std::size_t headerLength = std::memcmp(prefix.data(), "CCFILE1", 7) == 0 && prefix[7] == 0
-        ? v1HeaderSize
-        : (std::memcmp(prefix.data(), "CCFILE2", 7) == 0 && prefix[7] == 0
-            ? v2HeaderSize : 0);
-    if (!headerLength) throw std::runtime_error("Unsupported or damaged file header");
+    const std::size_t headerLength = format::headerSize(prefix.data(), prefix.size());
     Header header(headerLength);
     std::memcpy(header.data(), prefix.data(), prefix.size());
     readExact(in, header.data() + prefix.size(), header.size() - prefix.size());
-    validateHeader(header);
+    format::validateHeader(header.data(), header.size());
     if (header[8] == 2 && !validUtf8(password)) {
         throw std::invalid_argument("Version 2 password must be valid UTF-8");
     }
@@ -568,12 +582,9 @@ void decryptFile(const std::filesystem::path& input,
         checkCancellation(options);
         std::array<std::uint8_t, 4> length{};
         readExact(in, length.data(), length.size());
-        const std::uint32_t original = get32(length.data());
-        if (original > chunkSize || index > std::numeric_limits<std::uint32_t>::max() ||
-            (original != 0 && index == std::numeric_limits<std::uint32_t>::max())) {
-            throw std::runtime_error("Invalid encrypted record");
-        }
-        const std::size_t padded = (original + 15u) & ~15u;
+        const auto shape = format::parseRecordLength(length.data(), length.size(), index);
+        const std::uint32_t original = shape.originalLength;
+        const std::size_t padded = shape.paddedLength;
         std::vector<std::uint8_t> data(padded);
         std::array<std::uint8_t, tagSize> tag{};
         if (padded) readExact(in, data.data(), data.size());

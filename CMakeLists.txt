@@ -10,6 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(CODEC_CIPHER_BUILD_DESKTOP "Build the Qt desktop application" OFF)
+option(CODEC_CIPHER_BUILD_FUZZER "Build the Clang file-format fuzz target" OFF)
 
 find_package(unofficial-argon2 CONFIG QUIET)
 if(TARGET unofficial::argon2::libargon2)
@@ -290,3 +291,22 @@ else()
     target_link_libraries(file_cipher_tests PRIVATE OpenSSL::Crypto)
 endif()
 add_test(NAME file_cipher_tests COMMAND file_cipher_tests)
+
+if(CODEC_CIPHER_BUILD_FUZZER)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        message(FATAL_ERROR "The file-format fuzzer requires Clang/libFuzzer")
+    endif()
+    add_executable(file_format_fuzzer
+        fuzz/FormatFuzzer.cpp
+        src/DimensionalTransform.cpp
+        src/FileCipher.cpp)
+    target_include_directories(file_format_fuzzer PRIVATE include)
+    target_compile_options(file_format_fuzzer PRIVATE -fsanitize=fuzzer)
+    target_link_options(file_format_fuzzer PRIVATE -fsanitize=fuzzer)
+    target_link_libraries(file_format_fuzzer PRIVATE ${CODEC_ARGON2_TARGET})
+    if(WIN32)
+        target_link_libraries(file_format_fuzzer PRIVATE bcrypt)
+    else()
+        target_link_libraries(file_format_fuzzer PRIVATE OpenSSL::Crypto)
+    endif()
+endif()

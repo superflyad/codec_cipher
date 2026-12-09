@@ -1,5 +1,6 @@
 #include "DimensionalTransform.h"
 #include "FileCipher.h"
+#include "FileCipherFormat.h"
 #include <argon2.h>
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -55,6 +57,18 @@ void expectCancelled(Action action, const fs::path& output) {
 
 int main() {
     try {
+        const std::array<std::uint8_t, 4> finalLength{};
+        const auto finalShape = codec_cipher::format::parseRecordLength(
+            finalLength.data(), finalLength.size(), std::numeric_limits<std::uint32_t>::max());
+        require(finalShape.final && finalShape.paddedLength == 0,
+                "Final record at the last counter was rejected");
+        const std::array<std::uint8_t, 4> nonFinalLength{1, 0, 0, 0};
+        bool exhaustedCounterRejected = false;
+        try {
+            codec_cipher::format::parseRecordLength(
+                nonFinalLength.data(), nonFinalLength.size(), std::numeric_limits<std::uint32_t>::max());
+        } catch (const std::exception&) { exhaustedCounterRejected = true; }
+        require(exhaustedCounterRejected, "Non-final record reused the final counter");
         const std::string generatedPassword = codec_cipher::generatePassword();
         require(generatedPassword.size() == 64 &&
                 generatedPassword.find_first_not_of("0123456789abcdef") == std::string::npos,
