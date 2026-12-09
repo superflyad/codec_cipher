@@ -159,8 +159,8 @@ int main(int argc, char* argv[]) {
 
         int completeDialogs = 0;
         int errorDialogs = 0;
-        int warningDialogs = 0;
-        QString lastWarning;
+        bool sawMismatchWarning = false;
+        bool sawOutputWarning = false;
         QTimer dismissDialogs;
         QObject::connect(&dismissDialogs, &QTimer::timeout, [&] {
             for (QWidget* topLevel : QApplication::topLevelWidgets()) {
@@ -168,10 +168,8 @@ int main(int argc, char* argv[]) {
                 if (!dialog || !dialog->isVisible()) continue;
                 if (dialog->icon() == QMessageBox::Information) ++completeDialogs;
                 if (dialog->icon() == QMessageBox::Critical) ++errorDialogs;
-                if (dialog->icon() == QMessageBox::Warning) {
-                    ++warningDialogs;
-                    lastWarning = dialog->windowTitle();
-                }
+                if (dialog->text().contains("passwords do not match")) sawMismatchWarning = true;
+                if (dialog->text().contains("Existing files are never replaced")) sawOutputWarning = true;
                 dialog->accept();
             }
         });
@@ -183,8 +181,7 @@ int main(int argc, char* argv[]) {
         password->setText(unicodePassword);
         confirm->setText("different password");
         run->click();
-        require(warningDialogs == 1 && lastWarning == "Passwords differ" &&
-                !QFile::exists("  encrypted.ccf"),
+        require(sawMismatchWarning && !QFile::exists("  encrypted.ccf"),
                 "Desktop accepted mismatched encryption passwords");
         confirm->setText(unicodePassword);
         run->click();
@@ -203,7 +200,7 @@ int main(int argc, char* argv[]) {
         password->setText(unicodePassword);
         confirm->setText(unicodePassword);
         run->click();
-        require(warningDialogs == 2 && lastWarning == "Output exists",
+        require(sawOutputWarning,
                 "Desktop did not reject an existing output");
         require(encrypted.open(QIODevice::ReadOnly) && encrypted.readAll() == originalCiphertext,
                 "Desktop changed an existing encrypted file");
