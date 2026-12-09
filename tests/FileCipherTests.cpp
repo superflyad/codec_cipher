@@ -496,6 +496,40 @@ int main(int argc, char* argv[]) {
                         require(entry.path().filename().string().rfind("rejected.bin.tmp.", 0) != 0,
                                 "Failed decryption left a plaintext temporary file");
                     }
+                    // The first pass is only a snapshot of the bytes seen at
+                    // that time. Change the final tag after it succeeds and
+                    // require the write pass to authenticate again.
+                    const fs::path changedBetweenPasses = directory / "changed-between-passes.ccf";
+                    writeFile(changedBetweenPasses, readFile(sealed));
+                    const char changedFinalTagByte = static_cast<char>(encrypted.back());
+                    bool changedAfterPreflight = false;
+                    bool wroteBeforeChangedTag = false;
+                    codec_cipher::FileOperationOptions changedInputOptions;
+                    changedInputOptions.progress = [&](std::uint64_t done, std::uint64_t total) {
+                        if (done == total / 2 && !changedAfterPreflight) {
+                            std::fstream changed(changedBetweenPasses,
+                                                 std::ios::binary | std::ios::in | std::ios::out);
+                            require(bool(changed), "Could not open preflight input for mutation");
+                            changed.seekp(-1, std::ios::end);
+                            changed.put(changedFinalTagByte);
+                            changed.flush();
+                            require(bool(changed), "Could not mutate input after preflight");
+                            changedAfterPreflight = true;
+                        }
+                        if (done > total / 2 && done < total) wroteBeforeChangedTag = true;
+                    };
+                    expectRejected([&] {
+                        codec_cipher::decryptFile(changedBetweenPasses, rejected,
+                                                   password, changedInputOptions);
+                    }, rejected);
+                    require(changedAfterPreflight,
+                            "Input mutation did not occur between decryption passes");
+                    require(wroteBeforeChangedTag,
+                            "Changed final tag did not reach the plaintext write pass");
+                    for (const auto& entry : fs::directory_iterator(directory)) {
+                        require(entry.path().filename().string().rfind("rejected.bin.tmp.", 0) != 0,
+                                "Changed input left a plaintext temporary file");
+                    }
 #if defined(__linux__) || defined(__APPLE__)
                     // Simulate an abrupt exit after the first plaintext record
                     // on volumes that support unnamed decryption staging.
