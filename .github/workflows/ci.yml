@@ -31,6 +31,12 @@ jobs:
       - name: Install Argon2 on Ubuntu
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libargon2-dev
+      - name: Fetch pinned vcpkg registry baseline on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          git -C $env:VCPKG_INSTALLATION_ROOT fetch origin 94925a40b8eefc2a337321d7816d13fc35f2a6e6 --depth=1
+          git -C $env:VCPKG_INSTALLATION_ROOT show 94925a40b8eefc2a337321d7816d13fc35f2a6e6:versions/baseline.json > $null
       - name: Configure
         shell: pwsh
         run: |
