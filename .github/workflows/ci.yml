@@ -125,6 +125,50 @@ jobs:
           if (-not $application) { throw 'Desktop executable is missing from archive' }
           $smoke = Start-Process -FilePath $application.FullName -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden
           if ($smoke.ExitCode -ne 0) { throw "Extracted desktop smoke test failed: $($smoke.ExitCode)" }
+      - name: Record preview SHA-256
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath build-desktop/packages -Filter '*.zip' | Select-Object -First 1
+          if (-not $archive) { throw 'Windows preview archive was not created' }
+          $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath build-desktop/packages/SHA256SUMS -Value "$hash  $($archive.Name)"
+      - name: Upload Windows preview archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-desktop-preview
+          path: build-desktop/packages/*
+          if-no-files-found: error
+          retention-days: 14
+
+  desktop-windows-clean-smoke:
+    needs: desktop-windows
+    runs-on: windows-latest
+    steps:
+      - name: Download Windows preview archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-desktop-preview
+          path: downloaded
+      - name: Check archive on a fresh Windows runner
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath downloaded -Filter '*.zip' | Select-Object -First 1
+          if (-not $archive) { throw 'Downloaded archive is missing' }
+          $expected = (Get-Content -LiteralPath downloaded/SHA256SUMS).Split(' ')[0]
+          $actual = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw 'Downloaded archive SHA-256 mismatch' }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath unpacked
+          $application = Get-ChildItem -LiteralPath unpacked -Filter codec_cipher_desktop.exe -Recurse | Select-Object -First 1
+          if (-not $application) { throw 'Desktop executable is missing' }
+          $bin = $application.Directory.FullName
+          foreach ($name in @('Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll', 'argon2.dll')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $bin $name))) { throw "Bundled runtime is missing: $name" }
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $bin 'platforms/qwindows.dll'))) {
+            throw 'Qt Windows platform plugin is missing'
+          }
+          $smoke = Start-Process -FilePath $application.FullName -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden
+          if ($smoke.ExitCode -ne 0) { throw "Fresh-runner smoke test failed: $($smoke.ExitCode)" }
 
   desktop-linux:
     runs-on: ubuntu-latest
