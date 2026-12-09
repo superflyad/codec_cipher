@@ -133,7 +133,7 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
             TARGET codec_cipher_desktop
             OUTPUT_SCRIPT mac_qt_deploy_script
             NO_TRANSLATIONS
-            DEPLOY_TOOL_OPTIONS -no-plugins -no-codesign)
+            DEPLOY_TOOL_OPTIONS -no-plugins)
         install(SCRIPT "${mac_qt_deploy_script}")
         foreach(plugin IN ITEMS QCocoaIntegrationPlugin QOffscreenIntegrationPlugin)
             if(NOT TARGET Qt6::${plugin})
