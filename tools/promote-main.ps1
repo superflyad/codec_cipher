@@ -39,7 +39,7 @@ $jobs = (Invoke-Checked gh @('run', 'view', [string]$run.databaseId, '--json', '
     ConvertFrom-Json).jobs
 $required = @(
     'build (windows-latest)', 'build (macos-latest)', 'build (ubuntu-latest)',
-    'file-sanitizers', 'desktop-windows', 'desktop-macos', 'desktop-linux',
+    'file-sanitizers', 'codeql-cpp', 'desktop-windows', 'desktop-macos', 'desktop-linux',
     'desktop-windows-clean-smoke', 'desktop-macos-clean-smoke',
     'desktop-linux-clean-smoke'
 )

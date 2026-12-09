@@ -84,7 +84,7 @@ Build the optional desktop target in Release mode, then run `cpack --config buil
 
 ## Direct main promotion
 
-Before a direct push to `main`, build the desktop and run all local tests, then push the exact commit to `task/preflight` without opening a pull request. CI runs the Windows, macOS, and Ubuntu builds, sanitizer and fuzz tests, desktop interactions, and clean-runner package checks on that branch. Once all ten jobs pass, run `pwsh tools/promote-main.ps1` from a clean local `main` branch. The script checks that the preflight branch and successful CI run match `HEAD`, verifies each required job, confirms that `main` can fast-forward, and then pushes that commit to `main`. GitHub Actions runs again on `main` after the push.
+Before a direct push to `main`, build the desktop and run all local tests, then push the exact commit to `task/preflight` without opening a pull request. CI runs the Windows, macOS, and Ubuntu builds, sanitizer and fuzz tests, a CodeQL C++ analysis with a manual build, desktop interactions, and clean-runner package checks on that branch. Once all eleven jobs pass, run `pwsh tools/promote-main.ps1` from a clean local `main` branch. The script checks that the preflight branch and successful CI run match `HEAD`, verifies each required job, confirms that `main` can fast-forward, and then pushes that commit to `main`. GitHub Actions runs again on `main` after the push. A passing CodeQL job proves analysis completed; review its alerts separately before a release.
 
 ## Directory Responsibilities
 

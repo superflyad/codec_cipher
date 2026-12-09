@@ -64,6 +64,31 @@ jobs:
           $executable = if ($IsWindows) { 'build/Release/codec_cipher.exe' } else { 'build/codec_cipher' }
           python tools/ci_interop.py $executable
 
+  codeql-cpp:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install C++ build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libargon2-dev libssl-dev qt6-base-dev
+      - name: Initialize CodeQL for C++
+        uses: github/codeql-action/init@v4
+        with:
+          languages: c-cpp
+          build-mode: manual
+          queries: security-extended
+      - name: Build all application and test C++ sources for analysis
+        run: |
+          cmake -S . -B build-codeql -DCMAKE_BUILD_TYPE=Debug -DCODEC_CIPHER_BUILD_DESKTOP=ON
+          cmake --build build-codeql --parallel 2
+      - name: Analyze C++
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:c-cpp
+
   file-sanitizers:
     runs-on: ubuntu-latest
     steps:
