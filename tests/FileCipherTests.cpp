@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cerrno>
 #include <cstdlib>
 #include <cstdint>
 #include <filesystem>
@@ -15,20 +16,20 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__linux__)
 #include <fcntl.h>
-#include <sys/clonefile.h>
-#include <sys/stat.h>
+#include <sys/resource.h>
+#include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
 
-#ifdef __linux__
-#include <fcntl.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#ifdef __APPLE__
+#include <sys/clonefile.h>
+#include <sys/stat.h>
 #endif
 
 #ifdef _WIN32
@@ -57,6 +58,43 @@ void writeFile(const fs::path& path, const std::vector<std::uint8_t>& bytes) {
               static_cast<std::streamsize>(bytes.size()));
     require(bool(out), "Could not write test file");
 }
+
+#if defined(__APPLE__) || defined(__linux__)
+void requireWriteLimitCleanup(const fs::path& plain, const fs::path& sealed,
+                              const fs::path& directory, const std::string& password) {
+    for (const bool encrypt : {true, false}) {
+        const std::string name = encrypt ? "write-limit.ccf" : "write-limit.bin";
+        const fs::path output = directory / name;
+        const pid_t child = ::fork();
+        require(child >= 0, "Could not start write-limit test process");
+        if (child == 0) {
+            if (::signal(SIGXFSZ, SIG_IGN) == SIG_ERR) ::_exit(91);
+            struct rlimit limit{};
+            limit.rlim_cur = 256 * 1024;
+            limit.rlim_max = 256 * 1024;
+            if (::setrlimit(RLIMIT_FSIZE, &limit) != 0) ::_exit(92);
+            try {
+                if (encrypt) codec_cipher::encryptFile(plain, output, password);
+                else codec_cipher::decryptFile(sealed, output, password);
+            } catch (const std::system_error& error) {
+                ::_exit(error.code().value() == EFBIG ? 88 : 89);
+            } catch (const std::exception&) {
+                ::_exit(89);
+            }
+            ::_exit(90);
+        }
+        int status = 0;
+        require(::waitpid(child, &status, 0) == child &&
+                WIFEXITED(status) && WEXITSTATUS(status) == 88,
+                "Output did not report the injected file-size write failure");
+        require(!fs::exists(output), "Write failure published a partial output");
+        for (const auto& entry : fs::directory_iterator(directory)) {
+            require(entry.path().filename().string().rfind(name + ".tmp.", 0) != 0,
+                    "Write failure left a named temporary output");
+        }
+    }
+}
+#endif
 
 #ifdef __APPLE__
 bool macUnlinkedCloneSupported(const fs::path& directory) {
@@ -357,6 +395,9 @@ int main(int argc, char* argv[]) {
 #endif
 
                 if (size > 1024 * 1024) {
+#if defined(__APPLE__) || defined(__linux__)
+                    requireWriteLimitCleanup(plain, sealed, directory, password);
+#endif
                     const fs::path rejected = directory / "rejected.bin";
                     const fs::path cancelledSealed = directory / "cancelled.ccf";
                     std::atomic_bool cancelEncrypt{false};
