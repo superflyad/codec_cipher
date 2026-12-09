@@ -98,6 +98,7 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
         install(FILES "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>"
             DESTINATION ${CMAKE_INSTALL_BINDIR}/platforms)
         install(RUNTIME_DEPENDENCY_SET desktop_runtime_deps
+            DIRECTORIES "$<TARGET_FILE_DIR:Qt6::Widgets>"
             PRE_EXCLUDE_REGEXES "api-ms-.*" "ext-ms-.*"
             POST_EXCLUDE_REGEXES "[/\\\\][Ww][Ii][Nn][Dd][Oo][Ww][Ss][/\\\\][Ss][Yy][Ss][Tt][Ee][Mm]32[/\\\\]"
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
