@@ -17,6 +17,12 @@
 #include <string>
 #include <vector>
 
+#ifdef __APPLE__
+#include <fcntl.h>
+#include <sys/clonefile.h>
+#include <unistd.h>
+#endif
+
 #ifdef __linux__
 #include <fcntl.h>
 #include <sys/wait.h>
@@ -49,6 +55,29 @@ void writeFile(const fs::path& path, const std::vector<std::uint8_t>& bytes) {
               static_cast<std::streamsize>(bytes.size()));
     require(bool(out), "Could not write test file");
 }
+
+#ifdef __APPLE__
+void requireMacUnlinkedClone(const fs::path& directory) {
+    const fs::path source = directory / "unlinked-clone-source";
+    const fs::path destination = directory / "unlinked-clone-destination";
+    const int fd = ::open(source.c_str(), O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0600);
+    require(fd >= 0, "Could not open macOS clone probe source");
+    const std::array<char, 7> bytes{'c', 'l', 'o', 'n', 'e', 0, 'x'};
+    require(::write(fd, bytes.data(), bytes.size()) == bytes.size() &&
+            ::fsync(fd) == 0 && ::unlink(source.c_str()) == 0,
+            "Could not prepare unlinked macOS clone source");
+    const int result = ::fclonefileat(fd, AT_FDCWD, destination.c_str(), 0);
+    const int cloneError = errno;
+    ::close(fd);
+    if (result != 0) {
+        throw std::runtime_error("macOS could not clone an unlinked source, errno " +
+                                 std::to_string(cloneError));
+    }
+    require(readFile(destination) == std::vector<std::uint8_t>(bytes.begin(), bytes.end()),
+            "macOS unlinked clone changed file bytes");
+    fs::remove(destination);
+}
+#endif
 
 #ifdef _WIN32
 void requirePrivateWindowsAcl(const fs::path& path) {
@@ -224,6 +253,9 @@ int main(int argc, char* argv[]) {
                                    ("codec_cipher_test_" + std::to_string(stamp));
         fs::create_directory(directory);
         try {
+#ifdef __APPLE__
+            requireMacUnlinkedClone(directory);
+#endif
             const fs::path fixtureRoot = fs::path(CODEC_CIPHER_SOURCE_DIR) / "tests" / "fixtures";
             const fs::path fixtureOutput = directory / "v1-recovered.bin";
             codec_cipher::decryptFile(fixtureRoot / "v1_sample.ccf", fixtureOutput,
