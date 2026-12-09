@@ -50,6 +50,8 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 2
       - name: Test
+        env:
+          CODEC_REQUIRE_ANONYMOUS_TEMP: ${{ runner.os == 'macOS' && '1' || '' }}
         run: ctest --test-dir build -C Release --output-on-failure
       - uses: actions/setup-python@v7
         with:

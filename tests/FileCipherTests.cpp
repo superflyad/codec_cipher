@@ -20,6 +20,8 @@
 #ifdef __APPLE__
 #include <fcntl.h>
 #include <sys/clonefile.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -57,7 +59,7 @@ void writeFile(const fs::path& path, const std::vector<std::uint8_t>& bytes) {
 }
 
 #ifdef __APPLE__
-void requireMacUnlinkedClone(const fs::path& directory) {
+bool macUnlinkedCloneSupported(const fs::path& directory) {
     const fs::path source = directory / "unlinked-clone-source";
     const fs::path destination = directory / "unlinked-clone-destination";
     const int fd = ::open(source.c_str(), O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0600);
@@ -70,12 +72,14 @@ void requireMacUnlinkedClone(const fs::path& directory) {
     const int cloneError = errno;
     ::close(fd);
     if (result != 0) {
+        if (cloneError == ENOTSUP || cloneError == ENOSYS) return false;
         throw std::runtime_error("macOS could not clone an unlinked source, errno " +
                                  std::to_string(cloneError));
     }
     require(readFile(destination) == std::vector<std::uint8_t>(bytes.begin(), bytes.end()),
             "macOS unlinked clone changed file bytes");
     fs::remove(destination);
+    return true;
 }
 #endif
 
@@ -254,7 +258,10 @@ int main(int argc, char* argv[]) {
         fs::create_directory(directory);
         try {
 #ifdef __APPLE__
-            requireMacUnlinkedClone(directory);
+            const bool anonymousMacSupported = macUnlinkedCloneSupported(directory);
+            require(std::getenv("CODEC_REQUIRE_ANONYMOUS_TEMP") == nullptr ||
+                    anonymousMacSupported,
+                    "CI runner does not support the required macOS unlinked clone test");
 #endif
             const fs::path fixtureRoot = fs::path(CODEC_CIPHER_SOURCE_DIR) / "tests" / "fixtures";
             const fs::path fixtureOutput = directory / "v1-recovered.bin";
@@ -268,6 +275,12 @@ int main(int argc, char* argv[]) {
                                       u8"m\u00E9moire \u6C34 2026");
             require(readFile(v2FixtureOutput) == readFile(fixtureRoot / "v1_sample.bin"),
                     "Independent v2 fixture did not recover exactly");
+#ifdef __APPLE__
+            struct stat macOutputStatus{};
+            require(::stat(v2FixtureOutput.c_str(), &macOutputStatus) == 0 &&
+                    (macOutputStatus.st_mode & 0777) == 0600,
+                    "macOS recovered output has unexpected permissions");
+#endif
             fs::remove(v2FixtureOutput);
             const std::string password = "correct horse battery staple example";
             constexpr std::size_t v2HeaderSize = 52;
@@ -442,13 +455,17 @@ int main(int argc, char* argv[]) {
                         require(entry.path().filename().string().rfind("rejected.bin.tmp.", 0) != 0,
                                 "Failed decryption left a plaintext temporary file");
                     }
+#if defined(__linux__) || defined(__APPLE__)
+                    // Simulate an abrupt exit after the first plaintext record
+                    // on volumes that support unnamed decryption staging.
 #ifdef __linux__
-                    // On an O_TMPFILE-capable filesystem, simulate an abrupt
-                    // process exit after the first plaintext record is written.
                     const int probe = ::open(directory.c_str(), O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
                     const bool anonymousSupported = probe >= 0 &&
                         fs::is_directory("/proc/self/fd");
                     if (probe >= 0) ::close(probe);
+#else
+                    const bool anonymousSupported = anonymousMacSupported;
+#endif
                     require(std::getenv("CODEC_REQUIRE_ANONYMOUS_TEMP") == nullptr ||
                             anonymousSupported,
                             "CI runner does not support the required unnamed-temp crash test");

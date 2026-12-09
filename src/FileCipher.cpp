@@ -33,6 +33,7 @@
 #include <linux/fs.h>
 #include <sys/syscall.h>
 #elif defined(__APPLE__)
+#include <sys/clonefile.h>
 #include <sys/stdio.h>
 #endif
 #endif
@@ -370,8 +371,50 @@ public:
                 throw std::system_error(error, std::system_category(), "Could not create temporary output");
             }
 #else
-            fd_ = ::open(path_.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-            if (fd_ >= 0) return;
+            fd_ = ::open(path_.c_str(), (plaintext ? O_RDWR : O_WRONLY) |
+                                             O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+            if (fd_ >= 0) {
+#ifdef __APPLE__
+                if (plaintext) {
+                    // Probe this volume with an empty clone before writing any
+                    // plaintext. APFS can clone the same open inode after its
+                    // name has been removed; unsupported volumes retain the
+                    // existing private named-temp path.
+                    auto probe = path_;
+                    probe += ".clone-probe";
+                    if (::fclonefileat(fd_, AT_FDCWD, probe.c_str(), 0) == 0) {
+                        const int probeRemoval = ::unlink(probe.c_str());
+                        const int probeError = errno;
+                        const int sourceRemoval = probeRemoval == 0 ?
+                            ::unlink(path_.c_str()) : -1;
+                        const int sourceError = errno;
+                        if (probeRemoval != 0 || sourceRemoval != 0) {
+                            ::close(fd_);
+                            fd_ = -1;
+                            ::unlink(path_.c_str());
+                            if (probeRemoval != 0) {
+                                throw std::system_error(probeError, std::generic_category(),
+                                                        "Could not remove macOS clone probe");
+                            }
+                            throw std::system_error(sourceError, std::generic_category(),
+                                                    "Could not unlink temporary plaintext");
+                        }
+                        anonymous_ = true;
+                        path_.clear();
+                        return;
+                    }
+                    const int cloneError = errno;
+                    if (cloneError != ENOTSUP && cloneError != ENOSYS) {
+                        ::close(fd_);
+                        fd_ = -1;
+                        ::unlink(path_.c_str());
+                        throw std::system_error(cloneError, std::generic_category(),
+                                                "Could not probe macOS clone support");
+                    }
+                }
+#endif
+                return;
+            }
             if (errno != EEXIST) {
                 throw std::system_error(errno, std::generic_category(), "Could not create temporary output");
             }
@@ -484,6 +527,21 @@ public:
                     throw std::system_error(errno, std::generic_category(),
                                             "Could not publish output without overwriting another file");
                 }
+            }
+            committed_ = true;
+            if (::close(fd_) != 0) {
+                fd_ = -1;
+                throw std::system_error(errno, std::generic_category(),
+                                        "Output saved but could not close temporary handle");
+            }
+            fd_ = -1;
+            return;
+        }
+#elif defined(__APPLE__)
+        if (anonymous_) {
+            if (::fclonefileat(fd_, AT_FDCWD, target_.c_str(), 0) != 0) {
+                throw std::system_error(errno, std::generic_category(),
+                                        "Could not publish output without overwriting another file");
             }
             committed_ = true;
             if (::close(fd_) != 0) {
@@ -613,6 +671,8 @@ private:
 #else
     int fd_ = -1;
 #ifdef __linux__
+    bool anonymous_ = false;
+#elif defined(__APPLE__)
     bool anonymous_ = false;
 #endif
 #endif
