@@ -268,6 +268,7 @@ jobs:
           test -f "$app/Contents/PlugIns/platforms/libqoffscreen.dylib"
           test ! -L "$app/Contents/PlugIns/platforms/libqoffscreen.dylib"
           test ! -L "$app/Contents/PlugIns/platforms/libqcocoa.dylib"
+          otool -l "$app/Contents/PlugIns/platforms/libqoffscreen.dylib" | grep -F '@loader_path/../../Frameworks'
           while IFS= read -r -d '' candidate; do
             if file "$candidate" | grep -q 'Mach-O'; then
               if otool -L "$candidate" | grep -E '/opt/homebrew|/usr/local/opt|/usr/local/Cellar'; then

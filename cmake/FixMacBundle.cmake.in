@@ -7,3 +7,16 @@ file(GLOB brew_runtime_dirs LIST_DIRECTORIES true
     "/opt/homebrew/opt/*/lib" "/usr/local/opt/*/lib")
 fixup_bundle("${bundle}" ""
     "@CODEC_ARGON2_LIB_DIR@;@CODEC_OPENSSL_LIB_DIR@;@CODEC_QT_LIB_DIR@;${brew_runtime_dirs}")
+
+# The Homebrew platform plugins retain an @rpath relative to Homebrew's lib
+# directory. Their Qt framework dependencies live in this app's Frameworks.
+foreach(plugin IN ITEMS libqcocoa.dylib libqoffscreen.dylib)
+    execute_process(
+        COMMAND install_name_tool -add_rpath "@loader_path/../../Frameworks"
+            "${bundle}/Contents/PlugIns/platforms/${plugin}"
+        RESULT_VARIABLE result
+        ERROR_VARIABLE error)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "Could not set macOS platform plugin framework path: ${error}")
+    endif()
+endforeach()
