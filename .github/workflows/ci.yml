@@ -64,6 +64,23 @@ jobs:
           $executable = if ($IsWindows) { 'build/Release/codec_cipher.exe' } else { 'build/codec_cipher' }
           python tools/ci_interop.py $executable
 
+  file-sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install crypto development libraries
+        run: sudo apt-get update && sudo apt-get install -y clang libssl-dev libargon2-dev
+      - name: Configure AddressSanitizer and UndefinedBehaviorSanitizer
+        run: >-
+          cmake -S . -B build-sanitized -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
+          -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined'
+      - name: Build file cipher tests
+        run: cmake --build build-sanitized --target file_cipher_tests --parallel 2
+      - name: Run file cipher tests with sanitizers
+        run: ctest --test-dir build-sanitized -R '^file_cipher_tests$' --output-on-failure
+
   desktop-linux:
     runs-on: ubuntu-latest
     steps:
