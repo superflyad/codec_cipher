@@ -574,42 +574,55 @@ void decryptFile(const std::filesystem::path& input,
         throw std::invalid_argument("Version 2 password must be valid UTF-8");
     }
     AesGcm cipher(password, header);
-    TemporaryOutput out(output);
     reportProgress(options, 0, total);
-    std::uint64_t index = 0;
-    std::uint64_t done = header.size();
-    for (;;) {
-        checkCancellation(options);
-        std::array<std::uint8_t, 4> length{};
-        readExact(in, length.data(), length.size());
-        const auto shape = format::parseRecordLength(length.data(), length.size(), index);
-        const std::uint32_t original = shape.originalLength;
-        const std::size_t padded = shape.paddedLength;
-        std::vector<std::uint8_t> data(padded);
-        std::array<std::uint8_t, tagSize> tag{};
-        if (padded) readExact(in, data.data(), data.size());
-        readExact(in, tag.data(), tag.size());
-        cipher.record(false, header, static_cast<std::uint32_t>(index), original, data, tag);
-        done += length.size() + padded + tag.size();
-        if (original == 0) {
-            if (in.peek() != std::char_traits<char>::eof() || in.bad()) {
-                throw std::runtime_error("Trailing data after final record");
-            }
+    const auto pass = [&](TemporaryOutput* out) {
+        std::uint64_t index = 0;
+        std::uint64_t done = header.size();
+        for (;;) {
             checkCancellation(options);
-            reportProgress(options, total, total);
-            out.commit();
-            return;
+            std::array<std::uint8_t, 4> length{};
+            readExact(in, length.data(), length.size());
+            const auto shape = format::parseRecordLength(length.data(), length.size(), index);
+            const std::uint32_t original = shape.originalLength;
+            const std::size_t padded = shape.paddedLength;
+            std::vector<std::uint8_t> data(padded);
+            std::array<std::uint8_t, tagSize> tag{};
+            if (padded) readExact(in, data.data(), data.size());
+            readExact(in, tag.data(), tag.size());
+            cipher.record(false, header, static_cast<std::uint32_t>(index), original, data, tag);
+            done += length.size() + padded + tag.size();
+            if (original == 0) {
+                if (in.peek() != std::char_traits<char>::eof() || in.bad()) {
+                    throw std::runtime_error("Trailing data after final record");
+                }
+                checkCancellation(options);
+                reportProgress(options, out ? total : total / 2, total);
+                return;
+            }
+            for (std::size_t offset = 0; offset < data.size(); offset += 16) {
+                inverseTransform4D(data.data() + offset);
+            }
+            for (std::size_t i = original; i < data.size(); ++i) {
+                if (data[i] != 0) throw std::runtime_error("Invalid dimensional padding");
+            }
+            if (out) out->write(data.data(), original);
+            const std::uint64_t bounded = std::min(done, total);
+            reportProgress(options, (out ? total / 2 : 0) + bounded / 2, total);
+            ++index;
         }
-        for (std::size_t offset = 0; offset < data.size(); offset += 16) {
-            inverseTransform4D(data.data() + offset);
-        }
-        for (std::size_t i = original; i < data.size(); ++i) {
-            if (data[i] != 0) throw std::runtime_error("Invalid dimensional padding");
-        }
-        out.write(data.data(), original);
-        reportProgress(options, done, total);
-        ++index;
-    }
+    };
+
+    // Do not create any plaintext file until every record and the final tag
+    // have authenticated. Recheck while writing in case the input changes.
+    pass(nullptr);
+    in.clear();
+    in.seekg(static_cast<std::streamoff>(header.size()), std::ios::beg);
+    if (!in) throw std::runtime_error("Could not reread encrypted file");
+    checkCancellation(options);
+    TemporaryOutput out(output);
+    pass(&out);
+    checkCancellation(options);
+    out.commit();
 }
 
 } // namespace codec_cipher

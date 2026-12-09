@@ -53,6 +53,20 @@ cmake --build build --config Debug
 
 The desktop target deliberately uses Qt; the file core uses Windows CNG or OpenSSL plus Argon2. Keep these dependencies pinned and documented.
 
+## File-format fuzzing
+
+On Linux with Clang, OpenSSL, and Argon2 development packages installed, run the shared framing parser under libFuzzer and the address and undefined-behavior sanitizers:
+
+```bash
+cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ -DCODEC_CIPHER_BUILD_FUZZER=ON -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined'
+cmake --build build-fuzz --target file_format_fuzzer --parallel 2
+mkdir -p build-fuzz/corpus
+cp tests/fixtures/v1_sample.ccf tests/fixtures/v2_sample.ccf build-fuzz/corpus/
+build-fuzz/file_format_fuzzer -max_total_time=60 -max_len=4096 build-fuzz/corpus
+```
+
+This target exercises the production header and record-length checks without running the password KDF for each mutation. It does not fuzz AES-GCM, filesystem behavior, or the full decryption path. Preserve and investigate any crash artifacts before changing the parser.
+
 ## Desktop preview archive
 
 Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, and available dependency notices from vcpkg. The macOS and Linux preview archives currently require Qt 6, OpenSSL, and Argon2 installed on the target system; self-contained packages remain a release gate. A successful build or archive does not establish a safe public release; see [product_roadmap.md](product_roadmap.md).

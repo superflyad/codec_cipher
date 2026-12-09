@@ -28,7 +28,7 @@ All integers are unsigned little-endian.
 
 After the 44-byte header, each data record has a four-byte original length (1 through 1,048,576), a ciphertext of that length rounded up to a multiple of 16, and a 16-byte GCM tag. A final record has a zero length and a 16-byte tag over an empty payload. The final record authenticates the end of the stream; missing, reordered, modified, or extra records are rejected. At most 2³²−1 data records may be written, plus the final record.
 
-The requested output path is created only after all tags and the final record verify. Decryption writes to a temporary file in the destination directory and removes it on failure. Temporary files are created exclusively, with owner-only permissions on POSIX systems; publication refuses to replace an existing destination. Temporary plaintext can remain on disk after a crash or if the operating system cannot remove it; use an appropriate destination for sensitive data.
+The requested output path is created only after all tags and the final record verify. Decryption first verifies the complete file without creating plaintext output, then rereads and reauthenticates it while writing to a temporary file in the destination directory. The second pass detects changes between passes. Temporary files are created exclusively, with owner-only permissions on POSIX systems; publication refuses to replace an existing destination. Temporary plaintext can remain on disk after a crash during the second pass or if the operating system cannot remove it; use an appropriate destination for sensitive data.
 
 ## Security boundaries
 
@@ -44,6 +44,6 @@ The requested output path is created only after all tags and the final record ve
 
 `tests/fixtures/v1_sample.ccf` is a fixed compatibility file with the known public password `demo passphrase 2026`. Its corresponding original is `tests/fixtures/v1_sample.bin`. The fixture contains no private data.
 
-The file API accepts an optional progress callback and cooperative cancellation flag. Progress is reported after each authenticated record in input bytes. Cancellation throws `Operation cancelled` and removes the temporary output on ordinary exit; it does not solve the crash-remnant risk described in the threat model. Neither option changes the v1 on-disk format.
+The file API accepts an optional progress callback and cooperative cancellation flag. Encryption progress counts input bytes; decryption maps its verify and write passes into the same 0-to-total progress scale. Cancellation throws `Operation cancelled` and removes the temporary output on ordinary exit; it does not solve the crash-remnant risk described in the threat model. Neither option changes the v1 on-disk format.
 
 The optional [`tools/verify_ccf.py`](../tools/verify_ccf.py) reads v1 and v2 with Python's `cryptography` and `argon2-cffi` packages and compares decrypted bytes directly with a known original. Run `python tools/verify_ccf.py encrypted.ccf original.bin`; it prompts for the password and writes no plaintext file. This checks interoperability, not resistance to attacks. The verifier accepts ASCII passwords for v1 and exact UTF-8 passwords for v2.

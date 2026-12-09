@@ -9,8 +9,9 @@
 namespace codec_cipher {
 
 struct FileOperationOptions {
-    // Invoked on the calling thread after each record. Counts are bytes of the
-    // input file; the total is sampled when the operation begins.
+    // Invoked on the calling thread after each record. Encryption counts input
+    // bytes. Decryption maps its verify and write passes into 0..total progress
+    // units. The total is the input file size sampled when the operation begins.
     std::function<void(std::uint64_t, std::uint64_t)> progress;
     const std::atomic_bool* cancel = nullptr;
     // Applies to encryption only. Decryption selects the format from the file.

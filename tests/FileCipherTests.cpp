@@ -260,7 +260,19 @@ int main() {
                     encrypted.back() ^= 1; // final authentication tag
                     const fs::path badFinal = directory / "bad-final.ccf";
                     writeFile(badFinal, encrypted);
-                    expectRejected([&] { codec_cipher::decryptFile(badFinal, rejected, password); }, rejected);
+                    bool sawPreflightData = false;
+                    codec_cipher::FileOperationOptions preflightOptions;
+                    preflightOptions.progress = [&](std::uint64_t done, std::uint64_t) {
+                        if (done > 0) sawPreflightData = true;
+                        for (const auto& entry : fs::directory_iterator(directory)) {
+                            require(entry.path().filename().string().rfind("rejected.bin.tmp.", 0) != 0,
+                                    "Unverified file created a plaintext temporary output");
+                        }
+                    };
+                    expectRejected([&] {
+                        codec_cipher::decryptFile(badFinal, rejected, password, preflightOptions);
+                    }, rejected);
+                    require(sawPreflightData, "Tampered final tag skipped the preflight records");
                     encrypted = readFile(sealed);
                     encrypted[20] ^= 1; // salt is part of the authenticated header
                     const fs::path badHeader = directory / "bad-header.ccf";
