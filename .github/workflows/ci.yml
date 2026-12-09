@@ -184,6 +184,42 @@ jobs:
         run: ctest --test-dir build-desktop -C Release -R desktop_smoke --output-on-failure
       - name: Package preview
         run: cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
+      - name: Inspect Debian package dependencies
+        run: |
+          deb=$(rg --files build-desktop/packages -g '*.deb' | head -n 1)
+          test -n "$deb"
+          dependencies=$(dpkg-deb --field "$deb" Depends)
+          test -n "$dependencies"
+          echo "Debian package dependencies: $dependencies"
+      - name: Record Debian preview SHA-256
+        run: (cd build-desktop/packages && sha256sum *.deb > SHA256SUMS.deb)
+      - name: Upload Debian preview package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-debian-preview
+          path: |
+            build-desktop/packages/*.deb
+            build-desktop/packages/SHA256SUMS.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  desktop-linux-clean-smoke:
+    needs: desktop-linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Debian preview package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: linux-debian-preview
+          path: downloaded
+      - name: Verify and install package on a fresh Ubuntu runner
+        run: |
+          (cd downloaded && sha256sum -c SHA256SUMS.deb)
+          sudo apt-get update
+          sudo apt-get install -y ./downloaded/*.deb
+          app=$(dpkg -L project-codec-cipher | rg '/codec_cipher_desktop$' | head -n 1)
+          test -n "$app"
+          QT_QPA_PLATFORM=offscreen "$app" --smoke-test
 
   desktop-macos:
     runs-on: macos-latest
