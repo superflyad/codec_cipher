@@ -78,6 +78,23 @@ int main(int argc, char* argv[]) {
         auto* activity = window->findChild<QProgressBar*>("activity");
         require(operation && input && output && password && confirm && generate && run && cancel && status && activity,
                 "Desktop controls are missing");
+        require(operation->accessibleName() == "Action" &&
+                input->accessibleName() == "Input file" &&
+                output->accessibleName() == "Output file" &&
+                password->accessibleName() == "Password" &&
+                confirm->accessibleName() == "Confirm password" &&
+                generate->accessibleName() == "Generate password" &&
+                status->accessibleName() == "Operation status" &&
+                activity->accessibleName() == "File operation progress",
+                "A desktop control is missing its accessible name");
+        bool foundInputBrowse = false;
+        bool foundOutputBrowse = false;
+        for (auto* button : window->findChildren<QPushButton*>()) {
+            foundInputBrowse |= button->accessibleName() == "Browse for input file";
+            foundOutputBrowse |= button->accessibleName() == "Browse for output file";
+        }
+        require(foundInputBrowse && foundOutputBrowse,
+                "The file browse buttons are indistinguishable to accessibility tools");
 
         const auto generatedPasswordDialog = []() -> QDialog* {
             for (QWidget* topLevel : QApplication::topLevelWidgets()) {
@@ -142,6 +159,8 @@ int main(int argc, char* argv[]) {
 
         int completeDialogs = 0;
         int errorDialogs = 0;
+        int warningDialogs = 0;
+        QString lastWarning;
         QTimer dismissDialogs;
         QObject::connect(&dismissDialogs, &QTimer::timeout, [&] {
             for (QWidget* topLevel : QApplication::topLevelWidgets()) {
@@ -149,6 +168,10 @@ int main(int argc, char* argv[]) {
                 if (!dialog || !dialog->isVisible()) continue;
                 if (dialog->icon() == QMessageBox::Information) ++completeDialogs;
                 if (dialog->icon() == QMessageBox::Critical) ++errorDialogs;
+                if (dialog->icon() == QMessageBox::Warning) {
+                    ++warningDialogs;
+                    lastWarning = dialog->windowTitle();
+                }
                 dialog->accept();
             }
         });
@@ -158,6 +181,11 @@ int main(int argc, char* argv[]) {
         input->setText("  source.bin");
         output->setText("  encrypted.ccf");
         password->setText(unicodePassword);
+        confirm->setText("different password");
+        run->click();
+        require(warningDialogs == 1 && lastWarning == "Passwords differ" &&
+                !QFile::exists("  encrypted.ccf"),
+                "Desktop accepted mismatched encryption passwords");
         confirm->setText(unicodePassword);
         run->click();
         require(waitUntil([&] { return status->text() == "Encryption complete." && run->isEnabled(); }, 30000),
@@ -169,6 +197,16 @@ int main(int argc, char* argv[]) {
         QFile encrypted("  encrypted.ccf");
         require(encrypted.open(QIODevice::ReadOnly), "Desktop did not create encrypted output");
         require(encrypted.read(8) == QByteArray("CCFILE2\0", 8), "Desktop did not write v2 format");
+        encrypted.seek(0);
+        const QByteArray originalCiphertext = encrypted.readAll();
+        encrypted.close();
+        password->setText(unicodePassword);
+        confirm->setText(unicodePassword);
+        run->click();
+        require(warningDialogs == 2 && lastWarning == "Output exists",
+                "Desktop did not reject an existing output");
+        require(encrypted.open(QIODevice::ReadOnly) && encrypted.readAll() == originalCiphertext,
+                "Desktop changed an existing encrypted file");
         encrypted.close();
 
         operation->setCurrentIndex(1);

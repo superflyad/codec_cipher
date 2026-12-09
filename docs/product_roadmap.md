@@ -12,14 +12,14 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Windows ZIP, Ubuntu 26.04 `.deb`, and macOS app bundle preview packages all pass checksum and launch checks on separate CI runners. The macOS bundle has no linked Homebrew library paths in the tested archive. Release packaging remains open.
 - [x] Record-level progress and cooperative cancellation in the core and desktop UI; cancellation removes its temporary file on ordinary exit.
 - [x] Implemented an experimental [v2 format with Argon2id](file_cipher_v2.md) and kept v1 decryption. The independent v2 fixture, RFC known-answer test, and Windows/macOS/Ubuntu core CI pass; independent review remains open.
-- [x] Added a desktop generated-password flow using 32 bytes from the operating system RNG and an explicit save acknowledgement. Windows UI behavior and core encoding were checked locally; other desktop systems remain to be checked.
+- [x] Added a desktop generated-password flow using 32 bytes from the operating system RNG and an explicit save acknowledgement. Automated UI tests check Cancel, acknowledgement, and field population on Windows, macOS, and Ubuntu.
 - [x] Clang AddressSanitizer and UndefinedBehaviorSanitizer CI pass for file-cipher tests; broader fuzzing remains open.
 - [x] Added an initial libFuzzer target for the shared header and record-framing checks. A longer fuzz campaign and full decrypt-path adversarial tests remain open.
 - [x] Prepared an [independent review brief](independent_review_brief.md) with exact source scope, attack questions, reproduction material, and requested finding format. External review remains open.
 - [x] Added full-file authentication before creating plaintext output and reauthentication during writing; Windows/macOS/Ubuntu core CI pass. Crash cleanup during the writing pass remains open.
 - [x] Enabled private vulnerability reporting for the repository and added a [security policy](../SECURITY.md) for confidential findings.
 - [x] Automated Qt interaction tests passed on Windows, macOS, and Ubuntu: multi-record binary recovery with a Unicode password, paths beginning with spaces, visible partial progress, wrong-password refusal, and UI cancellation with temporary-file cleanup.
-- [ ] Complete accessibility, generated-password, and broader UI failure-path testing; finish release packaging.
+- [ ] Complete screen-reader and keyboard testing, broader UI failure-path testing, and release packaging.
 - [ ] Independent security review and release packaging.
 
 ## Gate 1: portable and compatible core

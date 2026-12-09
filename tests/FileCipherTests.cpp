@@ -273,6 +273,23 @@ int main() {
                         codec_cipher::decryptFile(badFinal, rejected, password, preflightOptions);
                     }, rejected);
                     require(sawPreflightData, "Tampered final tag skipped the preflight records");
+                    bool interruptedAfterPlaintextWrite = false;
+                    codec_cipher::FileOperationOptions writeFailureOptions;
+                    writeFailureOptions.progress = [&](std::uint64_t done, std::uint64_t total) {
+                        if (done > total / 2 && done < total) {
+                            interruptedAfterPlaintextWrite = true;
+                            throw std::runtime_error("Injected failure after plaintext write");
+                        }
+                    };
+                    expectRejected([&] {
+                        codec_cipher::decryptFile(sealed, rejected, password, writeFailureOptions);
+                    }, rejected);
+                    require(interruptedAfterPlaintextWrite,
+                            "Injected failure did not reach the plaintext write pass");
+                    for (const auto& entry : fs::directory_iterator(directory)) {
+                        require(entry.path().filename().string().rfind("rejected.bin.tmp.", 0) != 0,
+                                "Failed decryption left a plaintext temporary file");
+                    }
                     encrypted = readFile(sealed);
                     encrypted[20] ^= 1; // salt is part of the authenticated header
                     const fs::path badHeader = directory / "bad-header.ccf";

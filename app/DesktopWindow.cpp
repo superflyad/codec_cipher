@@ -65,6 +65,7 @@ public:
 
         operation_ = new QComboBox(center);
         operation_->setObjectName("operation");
+        operation_->setAccessibleName("Action");
         operation_->addItems({"Encrypt", "Decrypt"});
         auto* form = new QFormLayout();
         form->addRow("Action", operation_);
@@ -73,6 +74,7 @@ public:
         input_->setObjectName("input");
         input_->setAccessibleName("Input file");
         auto* inputBrowse = new QPushButton("Browse…", center);
+        inputBrowse->setAccessibleName("Browse for input file");
         auto* inputRow = new QHBoxLayout();
         inputRow->addWidget(input_);
         inputRow->addWidget(inputBrowse);
@@ -82,6 +84,7 @@ public:
         output_->setObjectName("output");
         output_->setAccessibleName("Output file");
         auto* outputBrowse = new QPushButton("Browse…", center);
+        outputBrowse->setAccessibleName("Browse for output file");
         auto* outputRow = new QHBoxLayout();
         outputRow->addWidget(output_);
         outputRow->addWidget(outputBrowse);
@@ -95,6 +98,7 @@ public:
         password_->setToolTip("Version 2 uses exact Unicode characters. Visually similar characters can differ.");
         generate_ = new QPushButton("Generate", center);
         generate_->setObjectName("generate");
+        generate_->setAccessibleName("Generate password");
         generate_->setToolTip("Generate a random 256-bit password");
         generate_->setAccessibleDescription("Create a random password and show it for saving in a password manager.");
         auto* passwordRow = new QHBoxLayout();
@@ -111,10 +115,12 @@ public:
 
         status_ = new QLabel("Ready", center);
         status_->setObjectName("status");
+        status_->setAccessibleName("Operation status");
         status_->setWordWrap(true);
         stack->addWidget(status_);
         activity_ = new QProgressBar(center);
         activity_->setObjectName("activity");
+        activity_->setAccessibleName("File operation progress");
         activity_->setRange(0, 1000);
         activity_->hide();
         stack->addWidget(activity_);
