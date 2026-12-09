@@ -272,7 +272,36 @@ int main(int argc, char* argv[]) {
         require(!QFile::exists("  wrong-password.bin"),
                 "Desktop created plaintext output with a wrong password");
 
+        QByteArray damagedCiphertext = originalCiphertext;
+        const qsizetype lastByte = damagedCiphertext.size() - 1;
+        damagedCiphertext[lastByte] = static_cast<char>(damagedCiphertext.at(lastByte) ^ 1);
+        QFile damaged("  damaged.ccf");
+        require(damaged.open(QIODevice::WriteOnly) &&
+                damaged.write(damagedCiphertext) == damagedCiphertext.size(),
+                "Could not create a damaged UI test file");
+        damaged.close();
+        input->setText("  damaged.ccf");
+        output->setText("  damaged-output.bin");
+        password->setText(unicodePassword);
+        run->click();
+        require(waitUntil([&] { return errorDialogs == 2 && run->isEnabled(); }, 30000),
+                "Desktop did not report a damaged authentication tag");
+        require(!QFile::exists("  damaged-output.bin") &&
+                QDir().entryList({"  damaged-output.bin.tmp.*"}, QDir::Files).isEmpty(),
+                "Desktop saved plaintext after a damaged authentication tag");
+
         operation->setCurrentIndex(0);
+        input->setText("  source.bin");
+        output->setText("missing-directory/output.ccf");
+        password->setText(unicodePassword);
+        confirm->setText(unicodePassword);
+        run->click();
+        require(waitUntil([&] { return errorDialogs == 3 && run->isEnabled(); }, 30000),
+                "Desktop did not report an invalid output directory");
+        require(!QDir("missing-directory").exists() &&
+                !QFile::exists("missing-directory/output.ccf"),
+                "Desktop created output in an invalid directory");
+
         input->setText("  source.bin");
         output->setText("  cancelled.ccf");
         password->setText(unicodePassword);
