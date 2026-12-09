@@ -191,6 +191,10 @@ jobs:
     needs: desktop-windows
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
       - name: Download Windows preview archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -224,8 +228,13 @@ jobs:
           if (@(Get-ChildItem -LiteralPath (Join-Path $qtNotices 'LICENSES') -File).Count -ne 37) {
             throw 'Pinned Qt license text set is incomplete'
           }
-          $qtSbom = Get-Content -LiteralPath (Join-Path $qtNotices 'qtbase-6.8.3.spdx.json') -Raw | ConvertFrom-Json
-          if ($qtSbom.name -ne 'qtbase-6.8.3') { throw 'Bundled Qt SBOM has the wrong version' }
+          python tools/check_qt_notice_sbom.py $qtNotices
+          $argonNotice = Join-Path (Split-Path $bin -Parent) 'share/doc/codec_cipher/licenses/argon2.txt'
+          if (-not (Test-Path -LiteralPath $argonNotice)) { throw 'Bundled Argon2 notice is missing' }
+          if ((Get-FileHash -LiteralPath $argonNotice -Algorithm SHA256).Hash.ToLowerInvariant() -ne
+              '220f8736a89ff51c92ef3d497f413b48e6cf1df3d6278bc909c6308c78e1718e') {
+            throw 'Bundled Argon2 notice differs from the pinned upstream text'
+          }
           $smoke = Start-Process -FilePath $application.FullName -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden
           if ($smoke.ExitCode -ne 0) { throw "Fresh-runner smoke test failed: $($smoke.ExitCode)" }
 
@@ -323,6 +332,10 @@ jobs:
     needs: desktop-macos
     runs-on: macos-15
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
       - name: Download macOS preview archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -348,7 +361,7 @@ jobs:
           test -f "$qt_notices/LICENSES/GPL-3.0-only.txt"
           test -f "$qt_notices/qtbase-6.8.3.spdx.json"
           test "$(find "$qt_notices/LICENSES" -maxdepth 1 -type f | wc -l)" -eq 37
-          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["name"] == "qtbase-6.8.3"' "$qt_notices/qtbase-6.8.3.spdx.json"
+          python3 tools/check_qt_notice_sbom.py "$qt_notices"
           argon_notice=$(find unpacked -path '*/share/doc/codec_cipher/licenses/argon2-20190702' -type d -print -quit)
           openssl_notice=$(find unpacked -path '*/share/doc/codec_cipher/licenses/openssl-3' -type d -print -quit)
           test -f "$argon_notice/LICENSE"

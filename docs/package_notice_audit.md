@@ -1,15 +1,23 @@
 # Preview package notice audit
 
 Status: incomplete. This inventory reflects the actual archives from
-[preflight run 48222363810](https://github.com/superflyad/codec_cipher/actions/runs/48222363810)
+[main run 48239560382](https://github.com/superflyad/codec_cipher/actions/runs/48239560382)
 with the pinned Qt 6.8.3 SDK. It is not a claim of license compliance. Recheck
 the exact binaries and their notices before public release.
 
 | Artifact | Bundled non-project components observed | Notice material in the inspected artifact | Remaining gap |
 | --- | --- | --- | --- |
-| Windows ZIP | Qt Core, GUI, Widgets, Windows platform plugin, Argon2 | Qt Base 6.8.3's 37 license texts and binary SDK SPDX file; Argon2 notice from vcpkg | Map the SDK's embedded third-party components and LGPL obligations to shipped binaries, then verify the notice set with an independent license review. |
-| macOS app archive | Qt Core, GUI, Widgets, Concurrent, D-Bus, Cocoa and offscreen plugins; `libargon2.1.dylib`; `libcrypto.3.dylib` | Qt Base 6.8.3's 37 license texts and binary SDK SPDX file | The inspected archive lacks Argon2 and OpenSSL license texts. The next preview packages upstream texts and checks their hashes on a fresh runner. Qt component and LGPL obligations still need review. |
+| Windows ZIP | Qt Core, GUI, Widgets, Windows platform plugin, Argon2 | Qt Base 6.8.3's 37 license texts and binary SDK SPDX file; Argon2 notice from vcpkg, byte-for-byte identical to the pinned upstream text | Map the SDK's embedded third-party components and LGPL obligations to shipped binaries, then verify the notice set with an independent license review. |
+| macOS app archive | Qt Core, GUI, Widgets, Concurrent, D-Bus, Cocoa and offscreen plugins; `libargon2.1.dylib`; `libcrypto.3.dylib` | Qt Base 6.8.3's 37 license texts and binary SDK SPDX file; upstream Argon2 and OpenSSL texts, with their hashes checked on a fresh runner | Map Qt components and LGPL obligations to shipped binaries, record the exact OpenSSL and Argon2 binary versions, and obtain an independent license review. |
 | Ubuntu 26.04 DEB | The app executable; Qt, OpenSSL, Argon2, and other libraries are system package dependencies | Project copyright under `/usr/share/doc/project-codec-cipher/copyright` | Check Debian dependency metadata and notice obligations again for the exact release build. |
+
+The Windows and macOS archives each contain Qt Base SDK SPDX metadata and
+all 37 SDK license text files. The package check now reads that metadata and
+requires a text file for each of its 31 distinct declared or extracted license
+identifiers. The Windows check also pins the bundled Argon2 notice to the
+upstream text hash. These checks detect missing notice material; they do not
+determine which license option applies to a shipped binary or satisfy its
+source, relinking, or attribution terms.
 
 The [Qt 6.8 licensing page](https://doc.qt.io/qt-6.8/licensing.html) and
 [Qt third-party inventory](https://doc.qt.io/qt-6.8/licenses-used-in-qt.html)
