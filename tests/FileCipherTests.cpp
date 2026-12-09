@@ -518,14 +518,41 @@ int main(int argc, char* argv[]) {
                     fs::remove(racedRecovered);
 #ifndef _WIN32
                     const fs::path dangling = directory / "dangling-output";
-                    fs::create_symlink(directory / "missing-target", dangling);
+                    const fs::path missingTarget = directory / "missing-target";
+                    fs::create_symlink(missingTarget, dangling);
                     bool symlinkRejected = false;
                     try { codec_cipher::encryptFile(plain, dangling, password); }
                     catch (const std::exception&) { symlinkRejected = true; }
                     require(symlinkRejected, "Dangling output symlink was accepted");
-                    require(!fs::exists(directory / "missing-target"),
-                            "Encryption followed a dangling output symlink");
+                    symlinkRejected = false;
+                    try { codec_cipher::decryptFile(sealed, dangling, password); }
+                    catch (const std::exception&) { symlinkRejected = true; }
+                    require(symlinkRejected, "Decryption accepted a dangling output symlink");
+                    require(!fs::exists(missingTarget),
+                            "Cipher operation followed a dangling output symlink");
                     fs::remove(dangling);
+                    const fs::path racedLink = directory / "raced-link-output";
+                    bool linkCreated = false;
+                    codec_cipher::FileOperationOptions linkRaceOptions;
+                    linkRaceOptions.progress = [&](std::uint64_t done, std::uint64_t total) {
+                        if (done > total / 2 && !linkCreated) {
+                            fs::create_symlink(missingTarget, racedLink);
+                            linkCreated = true;
+                        }
+                    };
+                    symlinkRejected = false;
+                    try { codec_cipher::decryptFile(sealed, racedLink, password, linkRaceOptions); }
+                    catch (const std::exception&) { symlinkRejected = true; }
+                    require(linkCreated && symlinkRejected &&
+                            fs::is_symlink(fs::symlink_status(racedLink)) &&
+                            !fs::exists(missingTarget),
+                            "Decryption followed or replaced a symlink created during processing");
+                    for (const auto& entry : fs::directory_iterator(directory)) {
+                        require(entry.path().filename().string().rfind(
+                                    "raced-link-output.tmp.", 0) != 0,
+                                "Rejected symlink race left a temporary file");
+                    }
+                    fs::remove(racedLink);
 #endif
                 }
                 fs::remove(plain);
