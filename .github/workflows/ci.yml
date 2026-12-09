@@ -235,3 +235,41 @@ jobs:
         run: ctest --test-dir build-desktop -C Release -R desktop_smoke --output-on-failure
       - name: Package preview
         run: cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
+      - name: Record macOS preview SHA-256
+        run: (cd build-desktop/packages && shasum -a 256 *.tar.gz > SHA256SUMS)
+      - name: Upload macOS preview archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-desktop-preview
+          path: |
+            build-desktop/packages/*.tar.gz
+            build-desktop/packages/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  desktop-macos-clean-smoke:
+    needs: desktop-macos
+    runs-on: macos-latest
+    steps:
+      - name: Download macOS preview archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: macos-desktop-preview
+          path: downloaded
+      - name: Verify and launch extracted app on a fresh macOS runner
+        run: |
+          (cd downloaded && shasum -a 256 -c SHA256SUMS)
+          mkdir unpacked
+          tar -xzf downloaded/*.tar.gz -C unpacked
+          app=$(find unpacked -name codec_cipher_desktop.app -type d -print -quit)
+          test -n "$app"
+          test -f "$app/Contents/MacOS/codec_cipher_desktop"
+          while IFS= read -r -d '' candidate; do
+            if file "$candidate" | grep -q 'Mach-O'; then
+              if otool -L "$candidate" | grep -E '/opt/homebrew|/usr/local/opt|/usr/local/Cellar'; then
+                echo "Unbundled Homebrew dependency in $candidate"
+                exit 1
+              fi
+            fi
+          done < <(find "$app" -type f -print0)
+          QT_QPA_PLATFORM=offscreen "$app/Contents/MacOS/codec_cipher_desktop" --smoke-test

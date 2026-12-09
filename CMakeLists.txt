@@ -103,11 +103,23 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
             POST_EXCLUDE_REGEXES "[/\\\\][Ww][Ii][Nn][Dd][Oo][Ww][Ss][/\\\\][Ss][Yy][Ss][Tt][Ee][Mm]32[/\\\\]"
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     elseif(APPLE)
-        # The preview bundle uses the host's Homebrew Qt and OpenSSL.
-        # Self-contained, signed macOS deployment remains a release gate.
         install(TARGETS codec_cipher_desktop
             BUNDLE DESTINATION .
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+        qt_generate_deploy_app_script(
+            TARGET codec_cipher_desktop
+            OUTPUT_SCRIPT mac_qt_deploy_script
+            NO_TRANSLATIONS)
+        install(SCRIPT "${mac_qt_deploy_script}")
+        if(TARGET Qt6::QOffscreenIntegrationPlugin)
+            install(FILES "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>"
+                DESTINATION codec_cipher_desktop.app/Contents/PlugIns/platforms)
+        endif()
+        get_filename_component(CODEC_ARGON2_LIB_DIR "${ARGON2_LIBRARY}" DIRECTORY)
+        get_filename_component(CODEC_OPENSSL_LIB_DIR "${OPENSSL_CRYPTO_LIBRARY}" DIRECTORY)
+        configure_file(cmake/FixMacBundle.cmake.in
+            "${CMAKE_CURRENT_BINARY_DIR}/FixMacBundle.cmake" @ONLY)
+        install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/FixMacBundle.cmake")
     else()
         # Distro Qt plugins may not have an editable RPATH. This preview archive
         # relies on the distribution's Qt runtime until a portable bundle exists.
