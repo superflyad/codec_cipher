@@ -67,9 +67,9 @@ build-fuzz/file_format_fuzzer -max_total_time=60 -max_len=4096 build-fuzz/corpus
 
 This target exercises the production header and record-length checks without running the password KDF for each mutation. It does not fuzz AES-GCM, filesystem behavior, or the full decryption path. Preserve and investigate any crash artifacts before changing the parser.
 
-## Desktop preview archive
+## Desktop preview packages
 
-Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, and available dependency notices from vcpkg. The macOS and Linux preview archives currently require Qt 6, OpenSSL, and Argon2 installed on the target system; self-contained packages remain a release gate. A successful build or archive does not establish a safe public release; see [product_roadmap.md](product_roadmap.md).
+Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, and available dependency notices from vcpkg. The Linux build produces a `.deb` whose system library dependencies are derived by `dpkg-shlibdeps`, plus a TGZ preview; the `.deb` targets the Ubuntu release used to build it. The macOS preview archive currently requires Qt 6, OpenSSL, and Argon2 installed on the target system. These are experimental previews; self-contained macOS deployment, package notices, and the release gates in [product_roadmap.md](product_roadmap.md) remain open.
 
 ## Directory Responsibilities
 
