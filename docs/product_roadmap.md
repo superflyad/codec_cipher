@@ -11,7 +11,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Initial Qt desktop target passes Linux and macOS CI build/smoke gates plus a local Windows build/smoke test. A Windows v2 UI round trip with a Unicode password recovered the exact bytes and passed a separate verifier.
 - [x] Preliminary Windows ZIP built and smoke tested after extraction; Linux and macOS preview archives build in CI with system Qt and OpenSSL dependencies. Release packaging remains open.
 - [x] Record-level progress and cooperative cancellation in the core and desktop UI; cancellation removes its temporary file on ordinary exit.
-- [x] Implemented an experimental [v2 format with Argon2id](file_cipher_v2.md) and kept v1 decryption. The independent v2 fixture and RFC known-answer test pass locally; cross-platform CI and review remain open.
+- [x] Implemented an experimental [v2 format with Argon2id](file_cipher_v2.md) and kept v1 decryption. The independent v2 fixture, RFC known-answer test, and Windows/macOS/Ubuntu core CI pass; independent review remains open.
 - [ ] Complete cross-platform desktop interaction and packaging; validate cancellation and progress on every supported system.
 - [ ] Independent security review and release packaging.
 

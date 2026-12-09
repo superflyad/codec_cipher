@@ -1,4 +1,4 @@
-# Security evidence for file format v1
+# Security evidence for file formats v1 and v2
 
 Assessment date: 2026-12-08. This page records reproducible evidence for the experimental file cipher. It does not certify the application or prove that it cannot be broken.
 
@@ -12,10 +12,10 @@ An attacker who obtains only a `.ccf` file and knows the full format and source 
 | --- | --- | --- |
 | Standard design | Uses AES-256 as specified by [NIST FIPS 197](https://csrc.nist.gov/pubs/fips/197/final) and authenticated GCM as specified by [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final). | Well studied cryptographic primitives are used. The application itself is not standardized. |
 | Key and nonce handling | Source review: a random 16-byte salt and 8-byte nonce prefix per file, a distinct 96-bit nonce per record, and a full 16-byte GCM tag. V1 derives a key with PBKDF2-HMAC-SHA256 at 600,000 iterations; v2 uses Argon2id version 1.3 with 64 MiB, three passes, and four lanes. | The intended parameters and record construction are visible in [`src/FileCipher.cpp`](../src/FileCipher.cpp). This is source review, not a formal proof. |
-| Project tests | 12/12 local Windows CTest targets passed with desktop enabled. File tests cover v1 and independent v2 fixtures, Unicode passwords, exact recovery, empty and multi-chunk files, wrong password, header and ciphertext edits, reordered and oversized records, final-tag edits, truncation, trailing bytes, cancellation, and overwrite refusal. The Argon2 library passes an [RFC 9106 known-answer vector](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3). | Expected behavior on those cases. Tests cannot establish resistance to every attack. Cross-platform v2 CI is pending. |
+| Project tests | 12/12 local Windows CTest targets passed with desktop enabled. File tests cover v1 and independent v2 fixtures, Unicode passwords, exact recovery, empty and multi-chunk files, wrong password, header and ciphertext edits, reordered and oversized records, final-tag edits, truncation, trailing bytes, cancellation, and overwrite refusal. The Argon2 library passes an [RFC 9106 known-answer vector](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3). | Expected behavior on those cases. Tests cannot establish resistance to every attack. |
 | Separate implementation | [`tools/verify_ccf.py`](../tools/verify_ccf.py) decrypted v1 and v2 files using Python `cryptography` and `argon2-cffi`, comparing recovered bytes with the original. [`tools/ci_interop.py`](../tools/ci_interop.py) verified a fresh C++ v2 output, a separately generated fixed v2 fixture, and rejection of edited ciphertext. | C++ and a separate implementation agree on tested v1 and v2 outputs. It is not an independent security review. |
 | Static analysis | MSVC `/analyze /EHsc` built the file-cipher test target and full executable with no reported analysis warnings. | No issue detected by those analyzer rules on that build. It is not an audit. |
-| Cross-platform CI | The v1 core and compatibility fixture pass on Windows, macOS, and Ubuntu. Qt desktop build/smoke and preliminary archive creation pass on macOS and Ubuntu. | The same file format is readable by CNG and OpenSSL backends on tested CI platforms. Windows desktop interaction was checked locally; clean-system packaging and adversarial UI behavior remain open. |
+| Cross-platform CI | All five jobs in run [48194516964](https://github.com/superflyad/codec_cipher/actions/runs/48194516964) passed. The v1 and v2 fixtures, C++ tests, and independent Python interoperability check passed on Windows, macOS, and Ubuntu. Linux and macOS desktop builds, smoke tests, and preview archives also passed. | The same v1 and v2 formats are readable by CNG and OpenSSL backends on tested CI platforms. Windows desktop interaction was checked locally; clean-system packaging and adversarial UI behavior remain open. |
 | Windows desktop interaction | The v2 Qt app encrypted and decrypted `tests/fixtures/v1_sample.bin` with the Unicode password `mémoire 水 2026`. Source and recovered SHA-256 hashes matched (`6465E15A96DD01A4911B9879A33315906E38F24F9218650C9CC35A03FA17FB62`), and the separate Python verifier decrypted the UI output. | Confirms a complete v2 UI round trip on Windows and agreement with the separate implementation. Other systems and adversarial UI behavior remain open. |
 | Preliminary Windows archive | CPack produced a ZIP with the app, Qt DLLs, transitive DLLs, the platform plugin, Argon2 DLL, and available vcpkg notices. The extracted current v2 executable returned success from `--smoke-test`. | Shows local packaging progress. Clean-machine installation, signing, and independent review remain open. |
 | Cancellation | File tests cancel encryption and decryption after one data record, require an explicit cancellation result, and check that neither a destination nor a temporary file remains. | Confirms ordinary cancellation cleanup for the tested path; process crashes and power loss still need a separate design. |
@@ -23,10 +23,8 @@ An attacker who obtains only a `.ccf` file and knows the full format and source 
 Commands used:
 
 ```powershell
-cmake --build build-cipher-v1 --config Release
-ctest --test-dir build-cipher-v1 -C Release --output-on-failure
-cmake -S . -B build-cipher-analysis -G "Visual Studio 18 2026" -A x64 "-DCMAKE_CXX_FLAGS=/analyze /EHsc"
-cmake --build build-cipher-analysis --target codec_cipher file_cipher_tests --config Release
+cmake --build build-desktop-windows --config Release
+ctest --test-dir build-desktop-windows -C Release --output-on-failure
 python tools/verify_ccf.py encrypted.ccf original.bin
 python tools/make_v2_fixture.py --check
 python tools/ci_interop.py build-desktop-windows/Release/codec_cipher.exe
