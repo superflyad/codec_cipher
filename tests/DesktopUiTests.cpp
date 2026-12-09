@@ -1,7 +1,10 @@
 #include "DesktopWindow.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -68,12 +71,69 @@ int main(int argc, char* argv[]) {
         auto* output = window->findChild<QLineEdit*>("output");
         auto* password = window->findChild<QLineEdit*>("password");
         auto* confirm = window->findChild<QLineEdit*>("confirm");
+        auto* generate = window->findChild<QPushButton*>("generate");
         auto* run = window->findChild<QPushButton*>("run");
         auto* cancel = window->findChild<QPushButton*>("cancel");
         auto* status = window->findChild<QLabel*>("status");
         auto* activity = window->findChild<QProgressBar*>("activity");
-        require(operation && input && output && password && confirm && run && cancel && status && activity,
+        require(operation && input && output && password && confirm && generate && run && cancel && status && activity,
                 "Desktop controls are missing");
+
+        const auto generatedPasswordDialog = []() -> QDialog* {
+            for (QWidget* topLevel : QApplication::topLevelWidgets()) {
+                auto* dialog = qobject_cast<QDialog*>(topLevel);
+                if (dialog && dialog->isVisible() &&
+                    dialog->windowTitle() == "Save generated password") return dialog;
+            }
+            return nullptr;
+        };
+        bool cancelledGenerator = false;
+        QTimer cancelGeneratedDialog;
+        QObject::connect(&cancelGeneratedDialog, &QTimer::timeout, [&] {
+            if (auto* dialog = generatedPasswordDialog()) {
+                cancelGeneratedDialog.stop();
+                cancelledGenerator = true;
+                dialog->reject();
+            }
+        });
+        cancelGeneratedDialog.start(10);
+        generate->click();
+        cancelGeneratedDialog.stop();
+        require(cancelledGenerator && password->text().isEmpty() && confirm->text().isEmpty(),
+                "Cancelling generated-password dialog filled password fields");
+
+        bool acceptedGenerator = false;
+        QTimer acceptGeneratedDialog;
+        QObject::connect(&acceptGeneratedDialog, &QTimer::timeout, [&] {
+            auto* dialog = generatedPasswordDialog();
+            if (!dialog) return;
+            acceptGeneratedDialog.stop();
+            auto* visible = dialog->findChild<QLineEdit*>();
+            auto* saved = dialog->findChild<QCheckBox*>();
+            auto* buttons = dialog->findChild<QDialogButtonBox*>();
+            if (!visible || !saved || !buttons) { dialog->reject(); return; }
+            auto* ok = buttons->button(QDialogButtonBox::Ok);
+            if (!ok || !visible->isReadOnly() || visible->text().size() != 64 ||
+                saved->isChecked() || ok->isEnabled()) { dialog->reject(); return; }
+            for (QChar character : visible->text()) {
+                if (!QStringLiteral("0123456789abcdef").contains(character)) {
+                    dialog->reject();
+                    return;
+                }
+            }
+            saved->setChecked(true);
+            if (!ok->isEnabled()) { dialog->reject(); return; }
+            acceptedGenerator = true;
+            ok->click();
+        });
+        acceptGeneratedDialog.start(10);
+        generate->click();
+        acceptGeneratedDialog.stop();
+        require(acceptedGenerator && password->text().size() == 64 &&
+                password->text() == confirm->text(),
+                "Generated password was not confirmed and copied to both fields");
+        password->clear();
+        confirm->clear();
 
         bool sawPartialProgress = false;
         QObject::connect(activity, &QProgressBar::valueChanged, [&](int value) {
