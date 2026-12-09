@@ -111,7 +111,7 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
                 DESTINATION "${qtbase_notice_dir}")
             install(FILES third_party/qtbase-6.8.3/README.md
                 DESTINATION "${qtbase_notice_dir}")
-            set(qtbase_sdk_sbom "$ENV{QT_ROOT_DIR}/sbom/qtbase-6.8.3.spdx.json")
+            file(TO_CMAKE_PATH "$ENV{QT_ROOT_DIR}/sbom/qtbase-6.8.3.spdx.json" qtbase_sdk_sbom)
             if(EXISTS "${qtbase_sdk_sbom}")
                 install(FILES "${qtbase_sdk_sbom}"
                     DESTINATION "${qtbase_notice_dir}")
