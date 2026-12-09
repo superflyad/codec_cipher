@@ -134,6 +134,11 @@ jobs:
 
   desktop-windows:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v7
       - name: Install pinned Qt desktop SDK
@@ -179,6 +184,11 @@ jobs:
           if (-not $archive) { throw 'Windows preview archive was not created' }
           $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -LiteralPath build-desktop/packages/SHA256SUMS -Value "$hash  $($archive.Name)"
+      - name: Attest Windows preview archive
+        if: github.event_name == 'push'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: build-desktop/packages/*.zip
       - name: Upload Windows preview archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -190,6 +200,9 @@ jobs:
   desktop-windows-clean-smoke:
     needs: desktop-windows
     runs-on: windows-latest
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -202,12 +215,20 @@ jobs:
           path: downloaded
       - name: Check archive on a fresh Windows runner
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $archive = Get-ChildItem -LiteralPath downloaded -Filter '*.zip' | Select-Object -First 1
           if (-not $archive) { throw 'Downloaded archive is missing' }
           $expected = (Get-Content -LiteralPath downloaded/SHA256SUMS).Split(' ')[0]
           $actual = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw 'Downloaded archive SHA-256 mismatch' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            gh attestation verify $archive.FullName -R $env:GITHUB_REPOSITORY `
+              --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/ci.yml" `
+              --source-digest $env:GITHUB_SHA --source-ref $env:GITHUB_REF
+            if ($LASTEXITCODE -ne 0) { throw 'Windows preview provenance verification failed' }
+          }
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath unpacked
           $application = Get-ChildItem -LiteralPath unpacked -Filter codec_cipher_desktop.exe -Recurse | Select-Object -First 1
           if (-not $application) { throw 'Desktop executable is missing' }
@@ -240,6 +261,11 @@ jobs:
 
   desktop-linux:
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@v7
       - name: Install desktop dependencies
@@ -263,6 +289,11 @@ jobs:
           cmp debian/copyright build-desktop/package-audit/usr/share/doc/project-codec-cipher/copyright
       - name: Record Debian preview SHA-256
         run: (cd build-desktop/packages && sha256sum *.deb > SHA256SUMS)
+      - name: Attest Debian preview package
+        if: github.event_name == 'push'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: build-desktop/packages/*.deb
       - name: Upload Debian preview package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -276,6 +307,9 @@ jobs:
   desktop-linux-clean-smoke:
     needs: desktop-linux
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - name: Download Debian preview package
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -283,17 +317,32 @@ jobs:
           name: linux-debian-preview
           path: downloaded
       - name: Verify and install package on a fresh Ubuntu runner
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           (cd downloaded && sha256sum -c SHA256SUMS)
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            debs=(downloaded/*.deb)
+            gh attestation verify "${debs[0]}" -R "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" \
+              --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF"
+          fi
           sudo apt-get update
           sudo apt-get install -y ./downloaded/*.deb
           app=$(dpkg -L project-codec-cipher | awk '/\/codec_cipher_desktop$/ {print; exit}')
           test -n "$app"
           QT_QPA_PLATFORM=offscreen "$app" --smoke-test
+          sudo apt-get purge -y project-codec-cipher
+          test ! -e "$app"
 
   desktop-macos:
     # Qt 6.8.3 still links Apple's AGL framework, removed from the macOS 26 SDK.
     runs-on: macos-15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
@@ -318,6 +367,11 @@ jobs:
         run: cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
       - name: Record macOS preview SHA-256
         run: (cd build-desktop/packages && shasum -a 256 *.tar.gz > SHA256SUMS)
+      - name: Attest macOS preview archive
+        if: github.event_name == 'push'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: build-desktop/packages/*.tar.gz
       - name: Upload macOS preview archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -331,6 +385,9 @@ jobs:
   desktop-macos-clean-smoke:
     needs: desktop-macos
     runs-on: macos-15
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -342,8 +399,16 @@ jobs:
           name: macos-desktop-preview
           path: downloaded
       - name: Verify and launch extracted app on a fresh macOS runner
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           (cd downloaded && shasum -a 256 -c SHA256SUMS)
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            archives=(downloaded/*.tar.gz)
+            gh attestation verify "${archives[0]}" -R "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" \
+              --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF"
+          fi
           mkdir unpacked
           tar -xzf downloaded/*.tar.gz -C unpacked
           app=$(find unpacked -name codec_cipher_desktop.app -type d -print -quit)

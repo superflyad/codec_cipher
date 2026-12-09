@@ -11,6 +11,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Cross-platform AES-GCM backend for v1 validated by Windows, macOS, and Ubuntu CI, including the fixed compatibility fixture.
 - [x] Initial Qt desktop target passes Linux and macOS CI build/smoke gates plus a local Windows build/smoke test. A Windows v2 UI round trip with a Unicode password recovered the exact bytes and passed a separate verifier.
 - [x] Windows ZIP, Ubuntu 26.04 `.deb`, and macOS app bundle preview packages all pass checksum and launch checks on separate CI runners. The macOS bundle has no linked Homebrew library paths in the tested archive. Release packaging remains open.
+- [x] Added build-provenance attestations for the three preview packages and exact source/workflow verification on clean CI runners. Platform signing and release validation remain open.
 - [x] Record-level progress and cooperative cancellation in the core and desktop UI; cancellation removes its temporary file on ordinary exit.
 - [x] Implemented an experimental [v2 format with Argon2id](file_cipher_v2.md) and kept v1 decryption. The independent v2 fixture, RFC known-answer test, and Windows/macOS/Ubuntu core CI pass; independent review remains open.
 - [x] Added a desktop generated-password flow using 32 bytes from the operating system RNG and an explicit save acknowledgement. Automated UI tests check Cancel, acknowledgement, and field population on Windows, macOS, and Ubuntu.
