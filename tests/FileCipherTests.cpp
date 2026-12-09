@@ -16,6 +16,12 @@
 #include <string>
 #include <vector>
 
+#ifdef __linux__
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 #ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -338,6 +344,47 @@ int main() {
                         require(entry.path().filename().string().rfind("rejected.bin.tmp.", 0) != 0,
                                 "Failed decryption left a plaintext temporary file");
                     }
+#ifdef __linux__
+                    // On an O_TMPFILE-capable filesystem, simulate an abrupt
+                    // process exit after the first plaintext record is written.
+                    const int probe = ::open(directory.c_str(), O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
+                    const bool anonymousSupported = probe >= 0 &&
+                        fs::is_directory("/proc/self/fd");
+                    if (probe >= 0) ::close(probe);
+                    if (anonymousSupported) {
+                        const fs::path crashOutput = directory / "crash-recovered.bin";
+                        const pid_t child = ::fork();
+                        require(child >= 0, "Could not start crash recovery test");
+                        if (child == 0) {
+                            codec_cipher::FileOperationOptions crashOptions;
+                            crashOptions.progress = [&](std::uint64_t done, std::uint64_t total) {
+                                if (done > total / 2 && done < total) {
+                                    for (const auto& entry : fs::directory_iterator(directory)) {
+                                        if (entry.path().filename().string().rfind(
+                                                "crash-recovered.bin.tmp.", 0) == 0) {
+                                            ::_exit(87);
+                                        }
+                                    }
+                                    ::_exit(88);
+                                }
+                            };
+                            try { codec_cipher::decryptFile(sealed, crashOutput, password, crashOptions); }
+                            catch (const std::exception&) { ::_exit(89); }
+                            ::_exit(90);
+                        }
+                        int status = 0;
+                        require(::waitpid(child, &status, 0) == child &&
+                                WIFEXITED(status) && WEXITSTATUS(status) == 88,
+                                "Crash test did not reach an unnamed plaintext output");
+                        require(!fs::exists(crashOutput),
+                                "Abrupt decryption exit published partial plaintext");
+                        for (const auto& entry : fs::directory_iterator(directory)) {
+                            require(entry.path().filename().string().rfind(
+                                    "crash-recovered.bin.tmp.", 0) != 0,
+                                    "Abrupt decryption exit left a named plaintext file");
+                        }
+                    }
+#endif
                     encrypted = readFile(sealed);
                     encrypted[20] ^= 1; // salt is part of the authenticated header
                     const fs::path badHeader = directory / "bad-header.ccf";

@@ -14,9 +14,10 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Implemented an experimental [v2 format with Argon2id](file_cipher_v2.md) and kept v1 decryption. The independent v2 fixture, RFC known-answer test, and Windows/macOS/Ubuntu core CI pass; independent review remains open.
 - [x] Added a desktop generated-password flow using 32 bytes from the operating system RNG and an explicit save acknowledgement. Automated UI tests check Cancel, acknowledgement, and field population on Windows, macOS, and Ubuntu.
 - [x] Clang AddressSanitizer and UndefinedBehaviorSanitizer CI pass for file-cipher tests; broader fuzzing remains open.
+- [x] CodeQL C++ `security-extended` analysis now builds the core, desktop app, and tests in preflight CI. Two intentional local CLI path-flow alerts are recorded for external review in [security evidence](security_evidence.md); a green analysis job is not a clean security audit.
 - [x] Added a libFuzzer target for shared header and record-framing checks and an initial full v2 decryption harness. Longer campaigns and broader adversarial tests remain open.
 - [x] Prepared an [independent review brief](independent_review_brief.md) with exact source scope, attack questions, reproduction material, and requested finding format. External review remains open.
-- [x] Added full-file authentication before creating plaintext output and reauthentication during writing; Windows/macOS/Ubuntu core CI pass. Crash cleanup during the writing pass remains open.
+- [x] Added full-file authentication before creating plaintext output and reauthentication during writing; Windows/macOS/Ubuntu core CI pass. Linux decryption now uses an unnamed temporary inode where `O_TMPFILE` is supported. Crash cleanup on Windows, macOS, and fallback filesystems remains open.
 - [x] Enabled private vulnerability reporting for the repository and added a [security policy](../SECURITY.md) for confidential findings.
 - [x] Automated Qt interaction tests passed on Windows, macOS, and Ubuntu: multi-record binary recovery with a Unicode password, paths beginning with spaces, visible partial progress, wrong-password refusal, and UI cancellation with temporary-file cleanup.
 - [ ] Complete screen-reader and keyboard testing, broader UI failure-path testing, and release packaging.

@@ -311,10 +311,28 @@ void readExact(std::ifstream& in, void* buffer, std::size_t size) {
 
 class TemporaryOutput {
 public:
-    explicit TemporaryOutput(const std::filesystem::path& target) : target_(target) {
+    explicit TemporaryOutput(const std::filesystem::path& target, bool plaintext = false)
+        : target_(target) {
         if (std::filesystem::symlink_status(target_).type() != std::filesystem::file_type::not_found) {
             throw std::runtime_error("Output already exists");
         }
+#ifdef __linux__
+        // An unnamed inode cannot leave a plaintext remnant after a process
+        // crash. Use the named path below on filesystems without O_TMPFILE.
+        if (plaintext && std::filesystem::is_directory("/proc/self/fd")) {
+            const auto directory = target_.has_parent_path() ? target_.parent_path()
+                                                              : std::filesystem::path(".");
+            fd_ = ::open(directory.c_str(), O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
+            if (fd_ >= 0) {
+                anonymous_ = true;
+                return;
+            }
+            if (errno != EOPNOTSUPP && errno != EINVAL && errno != EISDIR) {
+                throw std::system_error(errno, std::generic_category(),
+                                        "Could not create temporary output");
+            }
+        }
+#endif
         std::array<std::uint8_t, 8> suffix{};
         for (unsigned attempt = 0; attempt < 8; ++attempt) {
             randomBytes(suffix.data(), suffix.size());
@@ -351,7 +369,7 @@ public:
 #else
         if (fd_ >= 0) ::close(fd_);
 #endif
-        if (!committed_) {
+        if (!committed_ && !path_.empty()) {
             std::error_code ignored;
             std::filesystem::remove(path_, ignored);
         }
@@ -391,6 +409,32 @@ public:
         if (::fsync(fd_) != 0) {
             throw std::system_error(errno, std::generic_category(), "Could not flush output file");
         }
+#ifdef __linux__
+        if (anonymous_) {
+            // AT_EMPTY_PATH needs CAP_DAC_READ_SEARCH. The procfs route also
+            // links this exact open inode and works for unprivileged users.
+            if (::linkat(fd_, "", AT_FDCWD, target_.c_str(), AT_EMPTY_PATH) != 0) {
+                if (errno != EPERM && errno != EACCES && errno != ENOENT) {
+                    throw std::system_error(errno, std::generic_category(),
+                                            "Could not publish output without overwriting another file");
+                }
+                const std::string procPath = "/proc/self/fd/" + std::to_string(fd_);
+                if (::linkat(AT_FDCWD, procPath.c_str(), AT_FDCWD,
+                             target_.c_str(), AT_SYMLINK_FOLLOW) != 0) {
+                    throw std::system_error(errno, std::generic_category(),
+                                            "Could not publish output without overwriting another file");
+                }
+            }
+            committed_ = true;
+            if (::close(fd_) != 0) {
+                fd_ = -1;
+                throw std::system_error(errno, std::generic_category(),
+                                        "Output saved but could not close temporary handle");
+            }
+            fd_ = -1;
+            return;
+        }
+#endif
         if (::close(fd_) != 0) {
             fd_ = -1;
             throw std::system_error(errno, std::generic_category(), "Could not close output file");
@@ -507,6 +551,9 @@ private:
     HANDLE file_ = INVALID_HANDLE_VALUE;
 #else
     int fd_ = -1;
+#ifdef __linux__
+    bool anonymous_ = false;
+#endif
 #endif
 };
 
@@ -715,7 +762,7 @@ void decryptFile(const std::filesystem::path& input,
     in.seekg(static_cast<std::streamoff>(header.size()), std::ios::beg);
     if (!in) throw std::runtime_error("Could not reread encrypted file");
     checkCancellation(options);
-    TemporaryOutput out(output);
+    TemporaryOutput out(output, true);
     pass(&out);
     checkCancellation(options);
     out.commit();
