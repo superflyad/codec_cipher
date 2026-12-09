@@ -3,4 +3,7 @@
 # libraries and rewrites their install names inside the installed app bundle.
 include(BundleUtilities)
 set(bundle "${CMAKE_INSTALL_PREFIX}/codec_cipher_desktop.app")
-fixup_bundle("${bundle}" "" "@CODEC_ARGON2_LIB_DIR@;@CODEC_OPENSSL_LIB_DIR@;@CODEC_QT_LIB_DIR@")
+file(GLOB brew_runtime_dirs LIST_DIRECTORIES true
+    "/opt/homebrew/opt/*/lib" "/usr/local/opt/*/lib")
+fixup_bundle("${bundle}" ""
+    "@CODEC_ARGON2_LIB_DIR@;@CODEC_OPENSSL_LIB_DIR@;@CODEC_QT_LIB_DIR@;${brew_runtime_dirs}")
