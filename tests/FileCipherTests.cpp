@@ -590,11 +590,23 @@ int main(int argc, char* argv[]) {
                         }
                     };
                     symlinkRejected = false;
+                    std::string linkError;
                     try { codec_cipher::decryptFile(sealed, racedLink, password, linkRaceOptions); }
-                    catch (const std::exception&) { symlinkRejected = true; }
-                    require(linkCreated && symlinkRejected &&
-                            fs::is_symlink(fs::symlink_status(racedLink)) &&
-                            !fs::exists(missingTarget),
+                    catch (const std::exception& error) {
+                        symlinkRejected = true;
+                        linkError = error.what();
+                    }
+                    const bool linkStillPresent = fs::is_symlink(fs::symlink_status(racedLink));
+                    const bool linkTargetCreated = fs::exists(missingTarget);
+                    if (!linkCreated || !symlinkRejected || !linkStillPresent || linkTargetCreated) {
+                        std::cerr << "Symlink race diagnostics: created=" << linkCreated
+                                  << " rejected=" << symlinkRejected
+                                  << " symlink=" << linkStillPresent
+                                  << " target=" << linkTargetCreated
+                                  << " error=" << linkError << '\n';
+                    }
+                    require(linkCreated && symlinkRejected && linkStillPresent &&
+                            !linkTargetCreated,
                             "Decryption followed or replaced a symlink created during processing");
                     for (const auto& entry : fs::directory_iterator(directory)) {
                         require(entry.path().filename().string().rfind(
