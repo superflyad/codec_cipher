@@ -256,8 +256,8 @@ jobs:
               '220f8736a89ff51c92ef3d497f413b48e6cf1df3d6278bc909c6308c78e1718e') {
             throw 'Bundled Argon2 notice differs from the pinned upstream text'
           }
-          $smoke = Start-Process -FilePath $application.FullName -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden
-          if ($smoke.ExitCode -ne 0) { throw "Fresh-runner smoke test failed: $($smoke.ExitCode)" }
+          $selfTest = Start-Process -FilePath $application.FullName -ArgumentList '--self-test' -Wait -PassThru -WindowStyle Hidden
+          if ($selfTest.ExitCode -ne 0) { throw "Fresh-runner file self-test failed: $($selfTest.ExitCode)" }
 
   desktop-linux:
     runs-on: ubuntu-26.04
@@ -331,7 +331,7 @@ jobs:
           sudo apt-get install -y ./downloaded/*.deb
           app=$(dpkg -L project-codec-cipher | awk '/\/codec_cipher_desktop$/ {print; exit}')
           test -n "$app"
-          QT_QPA_PLATFORM=offscreen "$app" --smoke-test
+          QT_QPA_PLATFORM=offscreen "$app" --self-test
           sudo apt-get purge -y project-codec-cipher
           test ! -e "$app"
 
@@ -444,4 +444,4 @@ jobs:
               fi
             fi
           done < <(find "$app" -type f -print0)
-          QT_DEBUG_PLUGINS=1 QT_QPA_PLATFORM=offscreen "$app/Contents/MacOS/codec_cipher_desktop" --smoke-test
+          QT_DEBUG_PLUGINS=1 QT_QPA_PLATFORM=offscreen "$app/Contents/MacOS/codec_cipher_desktop" --self-test

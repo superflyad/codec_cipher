@@ -53,7 +53,7 @@ cmake --build build --config Debug
 
 The desktop target deliberately uses Qt; the file core uses Windows CNG or OpenSSL plus Argon2. Keep these dependencies pinned and documented.
 
-With a desktop build configured, run the automated UI round trip and launch smoke test with `ctest --test-dir build-desktop -C Release -R '^desktop_' --output-on-failure`. The UI test drives the actual Qt window under the platform plugin selected by CTest.
+With a desktop build configured, run the automated UI round trip, launch smoke test, and installed-app file self-test with `ctest --test-dir build-desktop -C Release -R '^desktop_' --output-on-failure`. The UI test drives the actual Qt window under the platform plugin selected by CTest. `codec_cipher_desktop --self-test` creates a multi-record binary file in a temporary directory, checks exact v2 recovery with a Unicode password, and requires a changed authentication tag to fail without plaintext output. It is also available on a downloaded package for local diagnostics.
 
 ## File-format fuzzing
 
