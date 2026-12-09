@@ -276,4 +276,4 @@ jobs:
               fi
             fi
           done < <(find "$app" -type f -print0)
-          QT_QPA_PLATFORM=offscreen "$app/Contents/MacOS/codec_cipher_desktop" --smoke-test
+          QT_DEBUG_PLUGINS=1 QT_QPA_PLATFORM=offscreen "$app/Contents/MacOS/codec_cipher_desktop" --smoke-test
