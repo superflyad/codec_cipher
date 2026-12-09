@@ -4,6 +4,9 @@
 #include <QByteArray>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -44,7 +47,7 @@ class MainWindow final : public QMainWindow {
 public:
     MainWindow() {
         setWindowTitle("Project Codec Cipher");
-        resize(620, 340);
+        resize(680, 370);
 
         auto* center = new QWidget(this);
         auto* stack = new QVBoxLayout(center);
@@ -54,8 +57,10 @@ public:
         titleFont.setBold(true);
         title->setFont(titleFont);
         stack->addWidget(title);
-        stack->addWidget(new QLabel(
-            "Experimental build. Use a password manager generated secret and keep a backup of your original file.", center));
+        auto* introduction = new QLabel(
+            "Experimental build. Save your password in a password manager and keep a backup of your original file.", center);
+        introduction->setWordWrap(true);
+        stack->addWidget(introduction);
 
         operation_ = new QComboBox(center);
         operation_->addItems({"Encrypt", "Decrypt"});
@@ -83,7 +88,13 @@ public:
         password_->setAccessibleName("Password");
         password_->setAccessibleDescription("Version 2 uses the exact Unicode characters entered; visually similar characters can differ.");
         password_->setToolTip("Version 2 uses exact Unicode characters. Visually similar characters can differ.");
-        form->addRow("Password", password_);
+        generate_ = new QPushButton("Generate", center);
+        generate_->setToolTip("Generate a random 256-bit password");
+        generate_->setAccessibleDescription("Create a random password and show it for saving in a password manager.");
+        auto* passwordRow = new QHBoxLayout();
+        passwordRow->addWidget(password_);
+        passwordRow->addWidget(generate_);
+        form->addRow("Password", passwordRow);
         confirm_ = new QLineEdit(center);
         confirm_->setEchoMode(QLineEdit::Password);
         confirm_->setAccessibleName("Confirm password");
@@ -111,7 +122,38 @@ public:
             const bool encrypt = index == 0;
             confirm_->setVisible(encrypt);
             confirmLabel_->setVisible(encrypt);
+            generate_->setVisible(encrypt);
             run_->setText(encrypt ? "Encrypt file" : "Decrypt file");
+        });
+        connect(generate_, &QPushButton::clicked, this, [this] {
+            const QString candidate = QString::fromStdString(codec_cipher::generatePassword());
+            QDialog dialog(this);
+            dialog.setWindowTitle("Save generated password");
+            auto* layout = new QVBoxLayout(&dialog);
+            auto* explanation = new QLabel(
+                "Save this password in your password manager before encrypting."
+                " If you lose it, the file cannot be recovered.", &dialog);
+            explanation->setWordWrap(true);
+            layout->addWidget(explanation);
+            auto* visible = new QLineEdit(candidate, &dialog);
+            visible->setReadOnly(true);
+            visible->setAccessibleName("Generated password to save");
+            layout->addWidget(visible);
+            auto* saved = new QCheckBox("I have saved this password", &dialog);
+            layout->addWidget(saved);
+            auto* buttons = new QDialogButtonBox(
+                QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+            buttons->button(QDialogButtonBox::Ok)->setEnabled(false);
+            connect(saved, &QCheckBox::toggled, buttons->button(QDialogButtonBox::Ok),
+                    &QPushButton::setEnabled);
+            connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+            connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+            layout->addWidget(buttons);
+            dialog.resize(580, dialog.sizeHint().height());
+            if (dialog.exec() == QDialog::Accepted) {
+                password_->setText(candidate);
+                confirm_->setText(candidate);
+            }
         });
         connect(inputBrowse, &QPushButton::clicked, this, [this] {
             const QString chosen = QFileDialog::getOpenFileName(this, "Choose input file");
@@ -194,6 +236,7 @@ private:
         cancellation_ = std::make_shared<std::atomic_bool>(false);
         const auto cancellation = cancellation_;
         run_->setEnabled(false);
+        generate_->setEnabled(false);
         cancel_->setEnabled(true);
         activity_->setValue(0);
         activity_->show();
@@ -206,6 +249,7 @@ private:
             busy_ = false;
             cancellation_.reset();
             run_->setEnabled(true);
+            generate_->setEnabled(true);
             cancel_->setEnabled(false);
             activity_->hide();
             if (error.isEmpty()) {
@@ -245,6 +289,7 @@ private:
     QLineEdit* input_ = nullptr;
     QLineEdit* output_ = nullptr;
     QLineEdit* password_ = nullptr;
+    QPushButton* generate_ = nullptr;
     QLineEdit* confirm_ = nullptr;
     QLabel* confirmLabel_ = nullptr;
     QLabel* status_ = nullptr;

@@ -16,14 +16,14 @@ The app must not depend on secrecy of the dimensional transform, header layout, 
 
 | Scenario | Current measure | Remaining work |
 | --- | --- | --- |
-| Offline password guessing | Fresh salt per file; v2 uses Argon2id with 64 MiB, three passes, and four lanes; v1 retains PBKDF2-HMAC-SHA256 with 600,000 iterations | Obtain independent review and add a safe password-generation flow. Human passwords remain a weak point. |
+| Offline password guessing | Fresh salt per file; v2 uses Argon2id with 64 MiB, three passes, and four lanes; v1 retains PBKDF2-HMAC-SHA256 with 600,000 iterations. The desktop can generate a 256-bit random password for storage in a password manager. | Obtain independent review. Human-chosen passwords remain a weak point. |
 | Ciphertext edits, record reordering, truncation | AES-256-GCM tags, per-record index in associated data, authenticated final record | Cross-platform fixtures and adversarial tests cover selected cases; fuzz the parser and obtain external review. |
 | Nonce reuse | Fresh random salt and nonce prefix per file; increasing record counter | Review random-source and key-lifetime assumptions; keep strict record-count limits. |
 | Existing output or output-link attack | Exclusive temporary creation; no-overwrite publish; owner-only temporary permissions on POSIX | Validate on hostile directories, network filesystems, Windows ACLs, and unexpected filesystem errors. |
 | Crash during decryption | Temporary file removed on ordinary failure | A crash may leave partial plaintext. Design recovery and cleanup before release. |
 | Password exposure | Console echo disabled; desktop password fields masked; v2 defines exact UTF-8 password bytes | Reduce copies and memory lifetime; avoid clipboard, logging, and crash-report exposure. Legacy v1 non-ASCII console passwords remain environment-dependent. |
 | Compromised endpoint | None | Outside the app's confidentiality guarantee; malware or an administrator with access to process memory can obtain secrets. |
-| Loss of password or original | None | Provide clear product guidance and backup/recovery UX. There is no password recovery backdoor. |
+| Loss of password or original | The generator requires an explicit saved-password acknowledgement before filling the fields; the UI asks users to keep a backup. | Improve backup/recovery UX. There is no password recovery backdoor. |
 
 ## Trust boundaries
 

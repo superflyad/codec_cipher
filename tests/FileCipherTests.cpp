@@ -55,6 +55,12 @@ void expectCancelled(Action action, const fs::path& output) {
 
 int main() {
     try {
+        const std::string generatedPassword = codec_cipher::generatePassword();
+        require(generatedPassword.size() == 64 &&
+                generatedPassword.find_first_not_of("0123456789abcdef") == std::string::npos,
+                "Generated password has the wrong encoding");
+        require(generatedPassword != codec_cipher::generatePassword(),
+                "The random generator repeated a 256-bit password");
         // RFC 9106 section 5.3, Argon2id version 1.3 known-answer vector.
         std::array<std::uint8_t, 32> argonOutput{};
         std::array<std::uint8_t, 32> argonPassword{};

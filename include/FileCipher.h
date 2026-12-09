@@ -17,6 +17,10 @@ struct FileOperationOptions {
     std::uint8_t formatVersion = 2;
 };
 
+// 32 random bytes from the platform cryptographic RNG, encoded as 64 ASCII hex
+// characters for storage in a password manager. The returned string is secret.
+std::string generatePassword();
+
 // Versioned file format: 16-byte 4D transforms inside independently
 // authenticated AES-256-GCM records. Security rests on AES-GCM and the password.
 void encryptFile(const std::filesystem::path& input,

@@ -41,6 +41,11 @@ Terminal application:
 - Load saved objects back into the laboratory.
 - List objects known during the current session.
 
+Desktop prototype:
+
+- Select any regular file, encrypt it as `.ccf`, and recover its exact bytes with the password.
+- Generate a random 256-bit password and save it in a password manager before encryption.
+
 ## Continuing Work
 
 - Follow the [cross-platform desktop product roadmap](docs/product_roadmap.md), including security review and release gates.
@@ -48,7 +53,7 @@ Terminal application:
 - Expand visualization beyond the current ASCII and SVG prototypes.
 - Harden persistence formats as experiments become more complex.
 - Refine complexity and recovery difficulty metrics through research sessions.
-- Validate the v2 Argon2id implementation on every platform and obtain independent review of both file formats.
+- Obtain independent cryptographic and implementation review of both file formats and the complete app.
 - Build encoding, decoding, and further cipher research on traceable dimensional network experiments.
 
 ## Build Instructions

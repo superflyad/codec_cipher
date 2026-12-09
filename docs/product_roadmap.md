@@ -12,6 +12,8 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Preliminary Windows ZIP built and smoke tested after extraction; Linux and macOS preview archives build in CI with system Qt and OpenSSL dependencies. Release packaging remains open.
 - [x] Record-level progress and cooperative cancellation in the core and desktop UI; cancellation removes its temporary file on ordinary exit.
 - [x] Implemented an experimental [v2 format with Argon2id](file_cipher_v2.md) and kept v1 decryption. The independent v2 fixture, RFC known-answer test, and Windows/macOS/Ubuntu core CI pass; independent review remains open.
+- [x] Added a desktop generated-password flow using 32 bytes from the operating system RNG and an explicit save acknowledgement. Windows UI behavior and core encoding were checked locally; other desktop systems remain to be checked.
+- [x] Clang AddressSanitizer and UndefinedBehaviorSanitizer CI pass for file-cipher tests; parser fuzzing remains open.
 - [ ] Complete cross-platform desktop interaction and packaging; validate cancellation and progress on every supported system.
 - [ ] Independent security review and release packaging.
 

@@ -457,6 +457,24 @@ void reportProgress(const FileOperationOptions& options, std::uint64_t done,
 
 } // namespace
 
+std::string generatePassword() {
+    std::array<std::uint8_t, 32> entropy{};
+    randomBytes(entropy.data(), entropy.size());
+    static constexpr char hex[] = "0123456789abcdef";
+    std::string result;
+    result.resize(entropy.size() * 2);
+    for (std::size_t i = 0; i < entropy.size(); ++i) {
+        result[2 * i] = hex[entropy[i] >> 4];
+        result[2 * i + 1] = hex[entropy[i] & 15];
+    }
+#ifdef _WIN32
+    SecureZeroMemory(entropy.data(), entropy.size());
+#else
+    OPENSSL_cleanse(entropy.data(), entropy.size());
+#endif
+    return result;
+}
+
 void encryptFile(const std::filesystem::path& input,
                  const std::filesystem::path& output,
                  const std::string& password,
