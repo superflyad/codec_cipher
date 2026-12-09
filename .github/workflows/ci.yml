@@ -243,7 +243,10 @@ jobs:
           QT_QPA_PLATFORM=offscreen "$app" --smoke-test
 
   desktop-macos:
-    runs-on: macos-latest
+    # Qt 6.8.3 still links Apple's AGL framework, removed from the macOS 26 SDK.
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
       - name: Install pinned Qt desktop SDK
@@ -278,7 +281,7 @@ jobs:
 
   desktop-macos-clean-smoke:
     needs: desktop-macos
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Download macOS preview archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
