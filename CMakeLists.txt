@@ -116,9 +116,15 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
             if(NOT TARGET Qt6::${plugin})
                 message(FATAL_ERROR "Required macOS platform plugin target is missing: Qt6::${plugin}")
             endif()
-            install(FILES "$<TARGET_FILE:Qt6::${plugin}>"
-                DESTINATION codec_cipher_desktop.app/Contents/PlugIns/platforms)
         endforeach()
+        file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/CopyMacPlugins.cmake" CONTENT [[
+file(MAKE_DIRECTORY "${CMAKE_INSTALL_PREFIX}/codec_cipher_desktop.app/Contents/PlugIns/platforms")
+file(COPY_FILE "$<TARGET_FILE:Qt6::QCocoaIntegrationPlugin>"
+    "${CMAKE_INSTALL_PREFIX}/codec_cipher_desktop.app/Contents/PlugIns/platforms/libqcocoa.dylib")
+file(COPY_FILE "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>"
+    "${CMAKE_INSTALL_PREFIX}/codec_cipher_desktop.app/Contents/PlugIns/platforms/libqoffscreen.dylib")
+]])
+        install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/CopyMacPlugins.cmake")
         install(FILES cmake/mac-qt.conf
             DESTINATION codec_cipher_desktop.app/Contents/Resources
             RENAME qt.conf)
