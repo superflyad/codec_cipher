@@ -69,10 +69,16 @@ int main(int argc, char* argv[]) {
         auto* password = window->findChild<QLineEdit*>("password");
         auto* confirm = window->findChild<QLineEdit*>("confirm");
         auto* run = window->findChild<QPushButton*>("run");
+        auto* cancel = window->findChild<QPushButton*>("cancel");
         auto* status = window->findChild<QLabel*>("status");
         auto* activity = window->findChild<QProgressBar*>("activity");
-        require(operation && input && output && password && confirm && run && status && activity,
+        require(operation && input && output && password && confirm && run && cancel && status && activity,
                 "Desktop controls are missing");
+
+        bool sawPartialProgress = false;
+        QObject::connect(activity, &QProgressBar::valueChanged, [&](int value) {
+            if (value > 0 && value < 1000) sawPartialProgress = true;
+        });
 
         int completeDialogs = 0;
         int errorDialogs = 0;
@@ -98,6 +104,7 @@ int main(int argc, char* argv[]) {
                 "Desktop encryption did not complete");
         require(password->text().isEmpty() && confirm->text().isEmpty(),
                 "Desktop retained the password in its fields");
+        require(sawPartialProgress, "Desktop did not show partial file progress");
         require(!activity->isVisible(), "Desktop progress bar remained visible");
         QFile encrypted("  encrypted.ccf");
         require(encrypted.open(QIODevice::ReadOnly), "Desktop did not create encrypted output");
@@ -125,10 +132,25 @@ int main(int argc, char* argv[]) {
         require(!QFile::exists("  wrong-password.bin"),
                 "Desktop created plaintext output with a wrong password");
 
+        operation->setCurrentIndex(0);
+        input->setText("  source.bin");
+        output->setText("  cancelled.ccf");
+        password->setText(unicodePassword);
+        confirm->setText(unicodePassword);
+        run->click();
+        require(cancel->isEnabled(), "Desktop cancellation was not available during work");
+        cancel->click();
+        require(waitUntil([&] {
+            return status->text() == "Cancelled. No output file was saved." && run->isEnabled();
+        }, 30000), "Desktop did not complete cancellation");
+        require(!QFile::exists("  cancelled.ccf"), "Cancelled desktop operation saved output");
+        require(QDir().entryList({"  cancelled.ccf.tmp.*"}, QDir::Files).isEmpty(),
+                "Cancelled desktop operation left a temporary file");
+
         dismissDialogs.stop();
         window->close();
         delete window;
-        std::cout << "Desktop UI binary round trip and wrong-password check passed\n";
+        std::cout << "Desktop UI round trip, progress, rejection, and cancellation passed\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
