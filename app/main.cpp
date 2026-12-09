@@ -11,6 +11,7 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include <cstring>
@@ -19,11 +20,77 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
+#include <openssl/crypto.h>
 #include <termios.h>
 #include <unistd.h>
 #endif
 
 namespace {
+class SensitivePassword {
+public:
+    SensitivePassword() = default;
+    SensitivePassword(const SensitivePassword&) = delete;
+    SensitivePassword& operator=(const SensitivePassword&) = delete;
+    ~SensitivePassword() {
+        if (bytes_.empty()) return;
+#ifdef _WIN32
+        SecureZeroMemory(bytes_.data(), bytes_.size());
+#else
+        OPENSSL_cleanse(bytes_.data(), bytes_.size());
+#endif
+    }
+
+    std::string& value() noexcept { return bytes_; }
+    const std::string& value() const noexcept { return bytes_; }
+
+private:
+    std::string bytes_;
+};
+
+class HiddenPasswordInput {
+public:
+    HiddenPasswordInput() {
+#ifdef _WIN32
+        input_ = GetStdHandle(STD_INPUT_HANDLE);
+        active_ = input_ != INVALID_HANDLE_VALUE &&
+                  GetConsoleMode(input_, &original_) != 0;
+        if (active_ && !SetConsoleMode(input_, original_ & ~ENABLE_ECHO_INPUT)) {
+            throw std::runtime_error("Could not hide password input");
+        }
+#else
+        active_ = isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &original_) == 0;
+        if (active_) {
+            termios hidden = original_;
+            hidden.c_lflag &= ~ECHO;
+            if (tcsetattr(STDIN_FILENO, TCSANOW, &hidden) != 0) {
+                throw std::runtime_error("Could not hide password input");
+            }
+        }
+#endif
+    }
+
+    ~HiddenPasswordInput() {
+        if (!active_) return;
+#ifdef _WIN32
+        SetConsoleMode(input_, original_);
+#else
+        tcsetattr(STDIN_FILENO, TCSANOW, &original_);
+#endif
+        std::cerr << '\n';
+    }
+    HiddenPasswordInput(const HiddenPasswordInput&) = delete;
+    HiddenPasswordInput& operator=(const HiddenPasswordInput&) = delete;
+
+private:
+#ifdef _WIN32
+    HANDLE input_ = INVALID_HANDLE_VALUE;
+    DWORD original_ = 0;
+#else
+    termios original_{};
+#endif
+    bool active_ = false;
+};
+
 #ifdef _WIN32
 class ConsolePasswordEncoding {
 public:
@@ -62,42 +129,11 @@ std::string readLine(const std::string& prompt) {
     return value;
 }
 
-std::string readPassword(const char* prompt) {
+void readPassword(const char* prompt, std::string& password) {
     std::cerr << prompt;
-#ifdef _WIN32
-    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-    DWORD original = 0;
-    const bool console = input != INVALID_HANDLE_VALUE &&
-                         GetConsoleMode(input, &original) != 0;
-    if (console && !SetConsoleMode(input, original & ~ENABLE_ECHO_INPUT)) {
-        throw std::runtime_error("Could not hide password input");
-    }
-#else
-    termios original{};
-    const bool console = isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &original) == 0;
-    if (console) {
-        termios hidden = original;
-        hidden.c_lflag &= ~ECHO;
-        if (tcsetattr(STDIN_FILENO, TCSANOW, &hidden) != 0) {
-            throw std::runtime_error("Could not hide password input");
-        }
-    }
-#endif
-    std::string password;
+    HiddenPasswordInput hidden;
     std::getline(std::cin, password);
-#ifdef _WIN32
-    if (console) {
-        SetConsoleMode(input, original);
-        std::cerr << '\n';
-    }
-#else
-    if (console) {
-        tcsetattr(STDIN_FILENO, TCSANOW, &original);
-        std::cerr << '\n';
-    }
-#endif
     if (!std::cin) throw std::runtime_error("Could not read password");
-    return password;
 }
 
 std::vector<double> readValues() {
@@ -206,14 +242,18 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
             ConsolePasswordEncoding passwordEncoding(encrypt || isV2Input(argv[2]));
 #endif
-            const std::string password = readPassword("Password: ");
+            SensitivePassword password;
+            readPassword("Password: ", password.value());
             if (encrypt) {
-                const std::string confirmation = readPassword("Confirm password: ");
-                if (password != confirmation) throw std::runtime_error("Passwords do not match");
-                codec_cipher::encryptFile(argv[2], argv[3], password);
+                SensitivePassword confirmation;
+                readPassword("Confirm password: ", confirmation.value());
+                if (password.value() != confirmation.value()) {
+                    throw std::runtime_error("Passwords do not match");
+                }
+                codec_cipher::encryptFile(argv[2], argv[3], password.value());
                 std::cout << "Encrypted file.\n";
             } else {
-                codec_cipher::decryptFile(argv[2], argv[3], password);
+                codec_cipher::decryptFile(argv[2], argv[3], password.value());
                 std::cout << "Decrypted file.\n";
             }
             return 0;
