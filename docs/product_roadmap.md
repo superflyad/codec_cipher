@@ -7,6 +7,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Versioned `.ccf` v1 format and Windows command-line encrypt/decrypt path.
 - [x] 4D transform with an inverse, authenticated chunk records, and exact byte recovery tests.
 - [x] Initial security evidence and an independent Python/OpenSSL format verifier.
+- [x] Documented the exact v1/v2 record bytes and added separate Python generators that reproduce both fixed compatibility fixtures. External format review remains open.
 - [x] Cross-platform AES-GCM backend for v1 validated by Windows, macOS, and Ubuntu CI, including the fixed compatibility fixture.
 - [x] Initial Qt desktop target passes Linux and macOS CI build/smoke gates plus a local Windows build/smoke test. A Windows v2 UI round trip with a Unicode password recovered the exact bytes and passed a separate verifier.
 - [x] Windows ZIP, Ubuntu 26.04 `.deb`, and macOS app bundle preview packages all pass checksum and launch checks on separate CI runners. The macOS bundle has no linked Homebrew library paths in the tested archive. Release packaging remains open.

@@ -67,7 +67,7 @@ cp tests/fixtures/v1_sample.ccf tests/fixtures/v2_sample.ccf build-fuzz/corpus/
 build-fuzz/file_format_fuzzer -max_total_time=60 -max_len=4096 build-fuzz/corpus
 ```
 
-This target exercises the production header and record-length checks without running the password KDF for each mutation. A second target sends mutated v2 files through the complete decryption path, including Argon2id, AES-GCM, and temporary-output handling:
+This target exercises the production header and record-length checks without running the password KDF for each mutation. A second target sends mutated v1 and v2 files through the complete decryption path, including PBKDF2 or Argon2id, AES-GCM, and temporary-output handling:
 
 ```bash
 cmake --build build-fuzz --target file_decrypt_fuzzer --parallel 2
@@ -78,13 +78,15 @@ build-fuzz/file_decrypt_fuzzer -max_total_time=120 -print_final_stats=1 -max_len
 
 The decryption target selects the public password matching each fixed v1 or v2 fixture. It checks that rejected inputs leave no output or temporary file. CI allocates 60 seconds to framing mutations and 120 seconds to full decryption, then retains the mutated corpora and any crash input for seven days. These runs are still short and do not simulate low memory, process crashes, or hostile filesystem races. Preserve and investigate any crash artifacts before changing the code.
 
+Run `python tools/make_v1_fixture.py --check` and `python tools/make_v2_fixture.py --check` to reproduce both fixed compatibility files with Python rather than the C++ writer. `tools/ci_interop.py` performs both comparisons in CI before checking decryption and a fresh C++ v2 output.
+
 ## Desktop preview packages
 
 Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, available dependency notices from vcpkg, and, for the pinned Qt 6.8.3 SDK, matching license texts and its binary SBOM. The Linux CI build produces a `.deb` for Ubuntu 26.04 whose system library dependencies are derived by `dpkg-shlibdeps`, plus a TGZ preview. The macOS CI build uses the same pinned Qt 6.8.3 SDK on macOS 15 with Xcode 16.4 because that Qt release links Apple's AGL framework, which is absent from the macOS 26 SDK. It produces a `.app` bundle in a TGZ with its linked Qt, Argon2, OpenSSL, and other Homebrew libraries plus the required platform plugins. Each preview package has a SHA-256 manifest and a separate-runner smoke check. These are experimental previews; signing or notarization, complete dependency notices, interactive clean-system testing, and the release gates in [product_roadmap.md](product_roadmap.md) remain open. See the [package notice audit](package_notice_audit.md) for the remaining bundled-library notices.
 
 ## Direct main promotion
 
-Before a direct push to `main`, build the desktop and run all local tests, then push the exact commit to `task/preflight` without opening a pull request. CI runs the Windows, macOS, and Ubuntu builds, sanitizer and fuzz tests, a CodeQL C++ analysis with a manual build, desktop interactions, and clean-runner package checks on that branch. Once all eleven jobs pass, run `pwsh tools/promote-main.ps1` from a clean local `main` branch. The script checks that the preflight branch and successful CI run match `HEAD`, verifies each required job, confirms that `main` can fast-forward, and then pushes that commit to `main`. GitHub Actions runs again on `main` after the push. A passing CodeQL job proves analysis completed; review its alerts separately before a release.
+Before a direct push to `main`, run relevant local tests, then push the exact commit to `task/preflight` without opening a pull request. CI runs the full Windows, macOS, and Ubuntu builds and tests, sanitizer and fuzz tests, a CodeQL C++ analysis with a manual build, desktop interactions, and clean-runner package checks on that branch. Once all eleven jobs pass, run `pwsh tools/promote-main.ps1` from a clean local `main` branch. The script checks that the preflight branch and successful CI run match `HEAD`, verifies each required job, confirms that `main` can fast-forward, and then pushes that commit to `main`. GitHub Actions runs again on `main` after the push. A passing CodeQL job proves analysis completed; review its alerts separately before a release.
 
 ## Directory Responsibilities
 

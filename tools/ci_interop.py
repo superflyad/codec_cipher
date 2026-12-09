@@ -7,7 +7,8 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 
-from make_v2_fixture import fixture_bytes
+from make_v1_fixture import fixture_bytes as v1_fixture_bytes
+from make_v2_fixture import fixture_bytes as v2_fixture_bytes
 from verify_ccf import verify
 
 
@@ -20,7 +21,9 @@ def main():
         raise SystemExit("Usage: python tools/ci_interop.py <codec_cipher executable>")
     executable = Path(sys.argv[1]).resolve()
     original = FIXTURES / "v1_sample.bin"
-    if (FIXTURES / "v2_sample.ccf").read_bytes() != fixture_bytes():
+    if (FIXTURES / "v1_sample.ccf").read_bytes() != v1_fixture_bytes():
+        raise RuntimeError("v1 fixture differs from independent generator")
+    if (FIXTURES / "v2_sample.ccf").read_bytes() != v2_fixture_bytes():
         raise RuntimeError("v2 fixture differs from independent generator")
     if not verify(FIXTURES / "v1_sample.ccf", original, "demo passphrase 2026"):
         raise RuntimeError("independent v1 verifier disagrees with the fixture")

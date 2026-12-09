@@ -1,4 +1,4 @@
-"""Independently verify a v1 .ccf file against a known original.
+"""Verify a v1 or v2 .ccf file against a known original with separate libraries.
 
 Requires the third-party Python ``cryptography`` and ``argon2-cffi`` packages. This is an
 interoperability check using its AES-GCM implementation; it is not a security
