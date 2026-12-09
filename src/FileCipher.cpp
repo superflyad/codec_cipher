@@ -539,9 +539,23 @@ public:
         }
 #elif defined(__APPLE__)
         if (anonymous_) {
-            if (::fclonefileat(fd_, AT_FDCWD, target_.c_str(),
-                               CLONE_NOFOLLOW_ANY) != 0) {
+            // Resolve the parent once, then check only the final name for
+            // symlinks. macOS commonly has a symlink in /var, so passing an
+            // absolute path with CLONE_NOFOLLOW_ANY rejects valid outputs.
+            const auto parent = target_.has_parent_path() ? target_.parent_path()
+                                                            : std::filesystem::path(".");
+            const int directoryFd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            if (directoryFd < 0) {
                 throw std::system_error(errno, std::generic_category(),
+                                        "Could not open output directory");
+            }
+            const auto name = target_.filename().native();
+            const int result = ::fclonefileat(fd_, directoryFd, name.c_str(),
+                                              CLONE_NOFOLLOW_ANY);
+            const int cloneError = errno;
+            ::close(directoryFd);
+            if (result != 0) {
+                throw std::system_error(cloneError, std::generic_category(),
                                         "Could not publish output without overwriting another file");
             }
             committed_ = true;
