@@ -105,7 +105,7 @@ jobs:
       - name: Build file cipher tests
         run: cmake --build build-sanitized --target file_cipher_tests file_format_fuzzer file_decrypt_fuzzer --parallel 2
       - name: Run file cipher tests with sanitizers
-        run: ctest --test-dir build-sanitized -R '^file_cipher_tests$' --output-on-failure
+        run: CODEC_REQUIRE_ANONYMOUS_TEMP=1 ctest --test-dir build-sanitized -R '^file_cipher_tests$' --output-on-failure
       - name: Fuzz shared header and record framing
         run: |
           mkdir -p build-sanitized/fuzz-corpus

@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -351,6 +352,9 @@ int main() {
                     const bool anonymousSupported = probe >= 0 &&
                         fs::is_directory("/proc/self/fd");
                     if (probe >= 0) ::close(probe);
+                    require(std::getenv("CODEC_REQUIRE_ANONYMOUS_TEMP") == nullptr ||
+                            anonymousSupported,
+                            "CI runner does not support the required unnamed-temp crash test");
                     if (anonymousSupported) {
                         const fs::path crashOutput = directory / "crash-recovered.bin";
                         const pid_t child = ::fork();
