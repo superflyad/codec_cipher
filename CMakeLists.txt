@@ -360,6 +360,20 @@ else()
 endif()
 add_test(NAME file_cipher_tests COMMAND file_cipher_tests)
 
+add_executable(large_file_tests
+    tests/LargeFileTests.cpp
+    src/DimensionalTransform.cpp
+    src/FileCipher.cpp
+)
+target_include_directories(large_file_tests PRIVATE include)
+target_link_libraries(large_file_tests PRIVATE ${CODEC_ARGON2_TARGET})
+if(WIN32)
+    target_link_libraries(large_file_tests PRIVATE bcrypt advapi32)
+else()
+    target_link_libraries(large_file_tests PRIVATE OpenSSL::Crypto)
+endif()
+add_test(NAME large_file_tests COMMAND large_file_tests)
+
 if(CODEC_CIPHER_BUILD_FUZZER)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         message(FATAL_ERROR "The file-format fuzzer requires Clang/libFuzzer")

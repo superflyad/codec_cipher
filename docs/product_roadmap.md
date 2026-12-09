@@ -18,6 +18,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Added a libFuzzer target for shared header and record-framing checks and an initial full v2 decryption harness. Longer campaigns and broader adversarial tests remain open.
 - [x] Prepared an [independent review brief](independent_review_brief.md) with exact source scope, attack questions, reproduction material, and requested finding format. External review remains open.
 - [x] Added full-file authentication before creating plaintext output and reauthentication during writing. Linux uses `O_TMPFILE` where supported; macOS uses an unlinked file descriptor and atomic clone publication where supported; Windows marks plaintext staging for deletion on process exit until publication. Crash cleanup on unsupported filesystems and the short Windows publication window remain open.
+- [x] Added a 256 MiB streaming recovery test with byte-for-byte comparison; Linux runs it under a 192 MiB address-space cap. Larger sizes and additional storage-failure cases remain open.
 - [x] Enabled private vulnerability reporting for the repository and added a [security policy](../SECURITY.md) for confidential findings.
 - [x] Automated Qt interaction tests passed on Windows, macOS, and Ubuntu: multi-record binary recovery with a Unicode password, paths beginning with spaces, visible partial progress, wrong-password refusal, and UI cancellation with temporary-file cleanup.
 - [ ] Complete screen-reader and keyboard testing, broader UI failure-path testing, and release packaging.
