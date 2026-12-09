@@ -62,15 +62,17 @@ enable_testing()
 if(CODEC_CIPHER_BUILD_DESKTOP)
     include(GNUInstallDirs)
     find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
-    add_executable(codec_cipher_desktop
-        app/desktop_main.cpp
+    add_library(codec_cipher_desktop_core STATIC
+        app/DesktopWindow.cpp
         src/DimensionalTransform.cpp
         src/FileCipher.cpp
     )
-    target_include_directories(codec_cipher_desktop PRIVATE include)
-    target_link_libraries(codec_cipher_desktop PRIVATE Qt6::Widgets Qt6::Concurrent ${CODEC_ARGON2_TARGET})
+    target_include_directories(codec_cipher_desktop_core PUBLIC app include)
+    target_link_libraries(codec_cipher_desktop_core PUBLIC Qt6::Widgets Qt6::Concurrent ${CODEC_ARGON2_TARGET})
+    add_executable(codec_cipher_desktop app/desktop_main.cpp)
+    target_link_libraries(codec_cipher_desktop PRIVATE codec_cipher_desktop_core)
     if(WIN32)
-        target_link_libraries(codec_cipher_desktop PRIVATE bcrypt)
+        target_link_libraries(codec_cipher_desktop_core PUBLIC bcrypt)
         if(TARGET Qt6::QWindowsIntegrationPlugin)
             add_custom_command(TARGET codec_cipher_desktop POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:codec_cipher_desktop>/platforms"
@@ -80,13 +82,21 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
             )
         endif()
     else()
-        target_link_libraries(codec_cipher_desktop PRIVATE OpenSSL::Crypto)
+        target_link_libraries(codec_cipher_desktop_core PUBLIC OpenSSL::Crypto)
     endif()
     set_target_properties(codec_cipher_desktop PROPERTIES
         WIN32_EXECUTABLE ON
         MACOSX_BUNDLE ON
     )
     add_test(NAME desktop_smoke COMMAND codec_cipher_desktop --smoke-test)
+    add_executable(desktop_ui_tests tests/DesktopUiTests.cpp)
+    target_link_libraries(desktop_ui_tests PRIVATE codec_cipher_desktop_core)
+    add_test(NAME desktop_ui_round_trip COMMAND desktop_ui_tests)
+    if(WIN32)
+        set_tests_properties(desktop_ui_round_trip PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=windows")
+    else()
+        set_tests_properties(desktop_ui_round_trip PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
     if(NOT WIN32)
         set_tests_properties(desktop_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()

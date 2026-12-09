@@ -110,9 +110,9 @@ jobs:
           $options += "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
           cmake @options
       - name: Build desktop
-        run: cmake --build build-desktop --config Release --target codec_cipher_desktop --parallel 2
-      - name: Smoke test
-        run: ctest --test-dir build-desktop -C Release -R desktop_smoke --output-on-failure
+        run: cmake --build build-desktop --config Release --target codec_cipher_desktop desktop_ui_tests --parallel 2
+      - name: Desktop interaction and smoke tests
+        run: ctest --test-dir build-desktop -C Release -R '^desktop_' --output-on-failure
       - name: Package preview
         run: cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
       - name: Smoke test extracted Windows archive
@@ -179,9 +179,9 @@ jobs:
       - name: Configure desktop
         run: cmake -S . -B build-desktop -DCMAKE_BUILD_TYPE=Release -DCODEC_CIPHER_BUILD_DESKTOP=ON
       - name: Build desktop
-        run: cmake --build build-desktop --config Release --target codec_cipher_desktop --parallel 2
-      - name: Smoke test
-        run: ctest --test-dir build-desktop -C Release -R desktop_smoke --output-on-failure
+        run: cmake --build build-desktop --config Release --target codec_cipher_desktop desktop_ui_tests --parallel 2
+      - name: Desktop interaction and smoke tests
+        run: ctest --test-dir build-desktop -C Release -R '^desktop_' --output-on-failure
       - name: Package preview
         run: cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
       - name: Inspect Debian package dependencies
@@ -230,9 +230,9 @@ jobs:
       - name: Configure desktop
         run: cmake -S . -B build-desktop -DCMAKE_BUILD_TYPE=Release -DCODEC_CIPHER_BUILD_DESKTOP=ON -DCMAKE_PREFIX_PATH="$(brew --prefix qt)" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" -DARGON2_INCLUDE_DIR="$(brew --prefix argon2)/include" -DARGON2_LIBRARY="$(brew --prefix argon2)/lib/libargon2.dylib"
       - name: Build desktop
-        run: cmake --build build-desktop --config Release --target codec_cipher_desktop --parallel 2
-      - name: Smoke test
-        run: ctest --test-dir build-desktop -C Release -R desktop_smoke --output-on-failure
+        run: cmake --build build-desktop --config Release --target codec_cipher_desktop desktop_ui_tests --parallel 2
+      - name: Desktop interaction and smoke tests
+        run: ctest --test-dir build-desktop -C Release -R '^desktop_' --output-on-failure
       - name: Package preview
         run: cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
       - name: Record macOS preview SHA-256

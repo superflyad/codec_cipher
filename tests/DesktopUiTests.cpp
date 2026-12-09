@@ -1,0 +1,137 @@
+#include "DesktopWindow.h"
+
+#include <QApplication>
+#include <QComboBox>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMainWindow>
+#include <QMessageBox>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QTemporaryDir>
+#include <QThread>
+#include <QTimer>
+
+#include <functional>
+#include <iostream>
+#include <stdexcept>
+
+namespace {
+
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+bool waitUntil(const std::function<bool()>& condition, int timeoutMs) {
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeoutMs) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        if (condition()) return true;
+        QThread::msleep(10);
+    }
+    return condition();
+}
+
+struct RestoreDirectory {
+    QString original = QDir::currentPath();
+    ~RestoreDirectory() { QDir::setCurrent(original); }
+};
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    QApplication app(argc, argv);
+    try {
+        QTemporaryDir workspace;
+        require(workspace.isValid(), "Could not create UI test workspace");
+        RestoreDirectory restoreDirectory;
+        require(QDir::setCurrent(workspace.path()), "Could not enter UI test workspace");
+
+        QByteArray original(1024 * 1024 + 31, 0);
+        for (qsizetype i = 0; i < original.size(); ++i) {
+            original[i] = static_cast<char>((i * 131 + 17) & 0xff);
+        }
+        QFile source("  source.bin");
+        require(source.open(QIODevice::WriteOnly), "Could not create UI test source");
+        require(source.write(original) == original.size(), "Could not write UI test source");
+        source.close();
+
+        QMainWindow* window = createDesktopWindow();
+        window->show();
+        auto* operation = window->findChild<QComboBox*>("operation");
+        auto* input = window->findChild<QLineEdit*>("input");
+        auto* output = window->findChild<QLineEdit*>("output");
+        auto* password = window->findChild<QLineEdit*>("password");
+        auto* confirm = window->findChild<QLineEdit*>("confirm");
+        auto* run = window->findChild<QPushButton*>("run");
+        auto* status = window->findChild<QLabel*>("status");
+        auto* activity = window->findChild<QProgressBar*>("activity");
+        require(operation && input && output && password && confirm && run && status && activity,
+                "Desktop controls are missing");
+
+        int completeDialogs = 0;
+        int errorDialogs = 0;
+        QTimer dismissDialogs;
+        QObject::connect(&dismissDialogs, &QTimer::timeout, [&] {
+            for (QWidget* topLevel : QApplication::topLevelWidgets()) {
+                auto* dialog = qobject_cast<QMessageBox*>(topLevel);
+                if (!dialog || !dialog->isVisible()) continue;
+                if (dialog->icon() == QMessageBox::Information) ++completeDialogs;
+                if (dialog->icon() == QMessageBox::Critical) ++errorDialogs;
+                dialog->accept();
+            }
+        });
+        dismissDialogs.start(10);
+
+        const QString unicodePassword = QString::fromUtf8("mémoire 水 2026");
+        input->setText("  source.bin");
+        output->setText("  encrypted.ccf");
+        password->setText(unicodePassword);
+        confirm->setText(unicodePassword);
+        run->click();
+        require(waitUntil([&] { return status->text() == "Encryption complete." && run->isEnabled(); }, 30000),
+                "Desktop encryption did not complete");
+        require(password->text().isEmpty() && confirm->text().isEmpty(),
+                "Desktop retained the password in its fields");
+        require(!activity->isVisible(), "Desktop progress bar remained visible");
+        QFile encrypted("  encrypted.ccf");
+        require(encrypted.open(QIODevice::ReadOnly), "Desktop did not create encrypted output");
+        require(encrypted.read(8) == QByteArray("CCFILE2\0", 8), "Desktop did not write v2 format");
+        encrypted.close();
+
+        operation->setCurrentIndex(1);
+        input->setText("  encrypted.ccf");
+        output->setText("  recovered.bin");
+        password->setText(unicodePassword);
+        run->click();
+        require(waitUntil([&] { return status->text() == "Decryption complete." && run->isEnabled(); }, 30000),
+                "Desktop decryption did not complete");
+        QFile recovered("  recovered.bin");
+        require(recovered.open(QIODevice::ReadOnly), "Desktop did not create recovered output");
+        require(recovered.readAll() == original, "Desktop recovered different bytes");
+        recovered.close();
+        require(completeDialogs == 2, "Desktop did not confirm both completed operations");
+
+        output->setText("  wrong-password.bin");
+        password->setText("wrong password");
+        run->click();
+        require(waitUntil([&] { return errorDialogs == 1 && run->isEnabled(); }, 30000),
+                "Desktop did not report wrong-password failure");
+        require(!QFile::exists("  wrong-password.bin"),
+                "Desktop created plaintext output with a wrong password");
+
+        dismissDialogs.stop();
+        window->close();
+        delete window;
+        std::cout << "Desktop UI binary round trip and wrong-password check passed\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
