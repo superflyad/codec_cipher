@@ -1,5 +1,6 @@
 #include "DimensionalTransform.h"
 #include "FileCipher.h"
+#include <argon2.h>
 
 #include <algorithm>
 #include <array>
@@ -54,6 +55,41 @@ void expectCancelled(Action action, const fs::path& output) {
 
 int main() {
     try {
+        // RFC 9106 section 5.3, Argon2id version 1.3 known-answer vector.
+        std::array<std::uint8_t, 32> argonOutput{};
+        std::array<std::uint8_t, 32> argonPassword{};
+        std::array<std::uint8_t, 16> argonSalt{};
+        std::array<std::uint8_t, 8> argonSecret{};
+        std::array<std::uint8_t, 12> argonAd{};
+        argonPassword.fill(1);
+        argonSalt.fill(2);
+        argonSecret.fill(3);
+        argonAd.fill(4);
+        argon2_context argonContext{};
+        argonContext.out = argonOutput.data();
+        argonContext.outlen = static_cast<std::uint32_t>(argonOutput.size());
+        argonContext.pwd = argonPassword.data();
+        argonContext.pwdlen = static_cast<std::uint32_t>(argonPassword.size());
+        argonContext.salt = argonSalt.data();
+        argonContext.saltlen = static_cast<std::uint32_t>(argonSalt.size());
+        argonContext.secret = argonSecret.data();
+        argonContext.secretlen = static_cast<std::uint32_t>(argonSecret.size());
+        argonContext.ad = argonAd.data();
+        argonContext.adlen = static_cast<std::uint32_t>(argonAd.size());
+        argonContext.t_cost = 3;
+        argonContext.m_cost = 32;
+        argonContext.lanes = 4;
+        argonContext.threads = 4;
+        argonContext.version = ARGON2_VERSION_13;
+        require(argon2_ctx(&argonContext, Argon2_id) == ARGON2_OK,
+                "Argon2id RFC vector could not run");
+        const std::array<std::uint8_t, 32> argonExpected = {
+            0x0d, 0x64, 0x0d, 0xf5, 0x8d, 0x78, 0x76, 0x6c,
+            0x08, 0xc0, 0x37, 0xa3, 0x4a, 0x8b, 0x53, 0xc9,
+            0xd0, 0x1e, 0xf0, 0x45, 0x2d, 0x75, 0xb6, 0x5e,
+            0xb5, 0x25, 0x20, 0xe9, 0x6b, 0x01, 0xe6, 0x59
+        };
+        require(argonOutput == argonExpected, "Argon2id RFC vector mismatch");
         for (unsigned pattern = 0; pattern < 256; ++pattern) {
             std::array<std::uint8_t, 16> block{};
             for (unsigned i = 0; i < 16; ++i) block[i] = static_cast<std::uint8_t>(pattern + i * 37);
@@ -74,16 +110,41 @@ int main() {
             require(readFile(fixtureOutput) == readFile(fixtureRoot / "v1_sample.bin"),
                     "Existing v1 fixture did not recover exactly");
             fs::remove(fixtureOutput);
+            const fs::path v2FixtureOutput = directory / "v2-recovered.bin";
+            codec_cipher::decryptFile(fixtureRoot / "v2_sample.ccf", v2FixtureOutput,
+                                      u8"m\u00E9moire \u6C34 2026");
+            require(readFile(v2FixtureOutput) == readFile(fixtureRoot / "v1_sample.bin"),
+                    "Independent v2 fixture did not recover exactly");
+            fs::remove(v2FixtureOutput);
             const std::string password = "correct horse battery staple example";
+            constexpr std::size_t v2HeaderSize = 52;
             const fs::path unicodePlain = directory / fs::u8path(u8"file-\u00E9.bin");
             const fs::path unicodeSealed = directory / fs::u8path(u8"file-\u00E9.ccf");
             const fs::path unicodeRecovered = directory / fs::u8path(u8"file-\u00E9.recovered");
             const std::vector<std::uint8_t> unicodeBytes = {0, 1, 2, 0, 255, 128, 42};
             writeFile(unicodePlain, unicodeBytes);
-            codec_cipher::encryptFile(unicodePlain, unicodeSealed, password);
-            codec_cipher::decryptFile(unicodeSealed, unicodeRecovered, password);
+            const std::string unicodePassword = u8"m\u00E9moire \u6C34 2026";
+            codec_cipher::encryptFile(unicodePlain, unicodeSealed, unicodePassword);
+            codec_cipher::decryptFile(unicodeSealed, unicodeRecovered, unicodePassword);
             require(readFile(unicodeRecovered) == unicodeBytes,
-                    "Unicode-named file did not recover exactly");
+                    "Unicode password or filename did not recover exactly");
+            const fs::path legacySealed = directory / "legacy.ccf";
+            const fs::path legacyRecovered = directory / "legacy.recovered";
+            codec_cipher::FileOperationOptions legacyOptions;
+            legacyOptions.formatVersion = 1;
+            codec_cipher::encryptFile(unicodePlain, legacySealed, password, legacyOptions);
+            codec_cipher::decryptFile(legacySealed, legacyRecovered, password);
+            require(readFile(legacyRecovered) == unicodeBytes,
+                    "New v1 file did not recover exactly");
+            const fs::path invalidPasswordOutput = directory / "invalid-password.ccf";
+            expectRejected([&] {
+                codec_cipher::encryptFile(unicodePlain, invalidPasswordOutput,
+                                          std::string(1, static_cast<char>(0xff)));
+            }, invalidPasswordOutput);
+            expectRejected([&] {
+                codec_cipher::decryptFile(unicodeSealed, invalidPasswordOutput,
+                                          std::string(1, static_cast<char>(0xff)));
+            }, invalidPasswordOutput);
             for (const std::size_t size : {std::size_t(0), std::size_t(17),
                                            std::size_t(1024 * 1024 + 31)}) {
                 const fs::path plain = directory / "plain.bin";
@@ -96,6 +157,10 @@ int main() {
                 writeFile(plain, bytes);
                 codec_cipher::encryptFile(plain, sealed, password);
                 require(readFile(sealed) != bytes, "Encryption did not change the file");
+                const auto formatBytes = readFile(sealed);
+                require(formatBytes.size() >= v2HeaderSize + 20 &&
+                        std::equal(formatBytes.begin(), formatBytes.begin() + 8,
+                                   "CCFILE2\0"), "Default writer did not use v2");
                 codec_cipher::decryptFile(sealed, recovered, password);
                 require(readFile(recovered) == bytes, "File did not recover exactly");
 #ifndef _WIN32
@@ -124,7 +189,7 @@ int main() {
                     decryptOptions.cancel = &cancelDecrypt;
                     decryptOptions.progress = [&](std::uint64_t done, std::uint64_t total) {
                         require(done <= total, "Decryption progress exceeded input size");
-                        if (done > 44) cancelDecrypt.store(true);
+                        if (done > v2HeaderSize) cancelDecrypt.store(true);
                     };
                     expectCancelled([&] {
                         codec_cipher::decryptFile(sealed, rejected, password, decryptOptions);
@@ -138,7 +203,8 @@ int main() {
                     expectRejected([&] { codec_cipher::decryptFile(sealed, rejected, "wrong password"); }, rejected);
                     auto encrypted = readFile(sealed);
                     auto oversized = encrypted;
-                    std::fill(oversized.begin() + 44, oversized.begin() + 48, 0xff);
+                    std::fill(oversized.begin() + v2HeaderSize,
+                              oversized.begin() + v2HeaderSize + 4, 0xff);
                     const fs::path oversizedRecord = directory / "oversized.ccf";
                     writeFile(oversizedRecord, oversized);
                     expectRejected([&] {
@@ -146,12 +212,13 @@ int main() {
                     }, rejected);
                     constexpr std::size_t firstRecord = 4 + 1024 * 1024 + 16;
                     constexpr std::size_t secondRecord = 4 + 32 + 16;
-                    const std::size_t secondStart = 44 + firstRecord;
+                    const std::size_t secondStart = v2HeaderSize + firstRecord;
                     std::vector<std::uint8_t> reordered;
-                    reordered.insert(reordered.end(), encrypted.begin(), encrypted.begin() + 44);
+                    reordered.insert(reordered.end(), encrypted.begin(),
+                                     encrypted.begin() + v2HeaderSize);
                     reordered.insert(reordered.end(), encrypted.begin() + secondStart,
                                      encrypted.begin() + secondStart + secondRecord);
-                    reordered.insert(reordered.end(), encrypted.begin() + 44,
+                    reordered.insert(reordered.end(), encrypted.begin() + v2HeaderSize,
                                      encrypted.begin() + secondStart);
                     reordered.insert(reordered.end(), encrypted.begin() + secondStart + secondRecord,
                                      encrypted.end());
@@ -160,7 +227,7 @@ int main() {
                     expectRejected([&] {
                         codec_cipher::decryptFile(reorderedFile, rejected, password);
                     }, rejected);
-                    encrypted[48] ^= 0x80; // first ciphertext byte
+                    encrypted[v2HeaderSize + 4] ^= 0x80; // first ciphertext byte
                     const fs::path tampered = directory / "tampered.ccf";
                     writeFile(tampered, encrypted);
                     expectRejected([&] { codec_cipher::decryptFile(tampered, rejected, password); }, rejected);
@@ -179,6 +246,11 @@ int main() {
                     const fs::path badHeader = directory / "bad-header.ccf";
                     writeFile(badHeader, encrypted);
                     expectRejected([&] { codec_cipher::decryptFile(badHeader, rejected, password); }, rejected);
+                    encrypted = readFile(sealed);
+                    encrypted[44] ^= 1; // unsupported Argon2 memory cost, rejected before KDF
+                    const fs::path badCost = directory / "bad-cost.ccf";
+                    writeFile(badCost, encrypted);
+                    expectRejected([&] { codec_cipher::decryptFile(badCost, rejected, password); }, rejected);
                     encrypted = readFile(sealed);
                     encrypted.push_back(0);
                     const fs::path extended = directory / "extended.ccf";

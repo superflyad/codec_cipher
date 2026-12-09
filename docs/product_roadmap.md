@@ -8,10 +8,10 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] 4D transform with an inverse, authenticated chunk records, and exact byte recovery tests.
 - [x] Initial security evidence and an independent Python/OpenSSL format verifier.
 - [x] Cross-platform AES-GCM backend for v1 validated by Windows, macOS, and Ubuntu CI, including the fixed compatibility fixture.
-- [x] Initial Qt desktop target passes Linux and macOS CI build/smoke gates plus a local Windows build/smoke test. A Windows UI round trip recovered the exact original bytes.
+- [x] Initial Qt desktop target passes Linux and macOS CI build/smoke gates plus a local Windows build/smoke test. A Windows v2 UI round trip with a Unicode password recovered the exact bytes and passed a separate verifier.
 - [x] Preliminary Windows ZIP built and smoke tested after extraction; Linux and macOS preview archives build in CI with system Qt and OpenSSL dependencies. Release packaging remains open.
 - [x] Record-level progress and cooperative cancellation in the core and desktop UI; cancellation removes its temporary file on ordinary exit.
-- [x] Drafted the [v2 format and Argon2id design](file_cipher_v2_design.md) for review; v2 is not implemented.
+- [x] Implemented an experimental [v2 format with Argon2id](file_cipher_v2.md) and kept v1 decryption. The independent v2 fixture and RFC known-answer test pass locally; cross-platform CI and review remain open.
 - [ ] Complete cross-platform desktop interaction and packaging; validate cancellation and progress on every supported system.
 - [ ] Independent security review and release packaging.
 
@@ -19,7 +19,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 
 - [x] Preserve a fixed v1 compatibility fixture so later backends must still read existing files.
 - [ ] Preserve decryption of existing v1 files on every supported operating system; keep the format documented.
-- Define a v2 format with explicit password encoding and a reviewed, memory-hard password derivation choice. Do not silently reinterpret v1 passwords or files.
+- [x] Define a v2 format with explicit UTF-8 password bytes and Argon2id. Preserve v1 password bytes and files; independent review remains open.
 - Use a portable, maintained cryptographic library through a narrow backend. Test Windows, macOS, and Linux with the same fixtures and interoperability verifier.
 - [x] Create temporary files exclusively and publish without replacing an existing destination.
 - [ ] Define cancellation, crash cleanup, temporary-plaintext handling, and behavior on hostile local filesystems.
@@ -50,6 +50,6 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 ## Immediate work
 
 1. Add automated desktop build and interaction gates on Windows and macOS.
-2. Design the v2 password encoding and memory-hard KDF while preserving v1 decryption.
+2. Validate the implemented v2 password encoding and Argon2id derivation across all supported systems; obtain independent review.
 3. Add cancellation, bounded progress, crash-safe plaintext handling, and parser fuzzing.
 4. Package and inspect builds on clean systems, then request an independent security review.

@@ -1,6 +1,6 @@
 # Security evidence for file format v1
 
-Assessment date: 2026-12-08. This page records reproducible evidence for the Windows prototype. It does not certify the application or prove that it cannot be broken.
+Assessment date: 2026-12-08. This page records reproducible evidence for the experimental file cipher. It does not certify the application or prove that it cannot be broken.
 
 ## Claim under test
 
@@ -11,13 +11,13 @@ An attacker who obtains only a `.ccf` file and knows the full format and source 
 | Check | Result | What it establishes |
 | --- | --- | --- |
 | Standard design | Uses AES-256 as specified by [NIST FIPS 197](https://csrc.nist.gov/pubs/fips/197/final) and authenticated GCM as specified by [NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final). | Well studied cryptographic primitives are used. The application itself is not standardized. |
-| Key and nonce handling | Source review: Windows CNG random salt and nonce prefix, PBKDF2-HMAC-SHA256 with 600,000 iterations, a different 96-bit nonce per record, and a full 16-byte tag. | The intended parameters and record construction are visible in [`src/FileCipher.cpp`](../src/FileCipher.cpp). This is a source review, not a formal proof. |
-| Project tests | 11/11 CTest targets passed. File tests cover exact recovery, empty and multi-chunk files, wrong password, header and ciphertext edits, final-tag edits, truncation, trailing bytes, and overwrite refusal. | Expected behavior on those cases. Tests cannot establish resistance to every attack. |
-| Separate implementation | [`tools/verify_ccf.py`](../tools/verify_ccf.py) decrypted both a small sample and a 1,048,607-byte two-record file using Python `cryptography`/OpenSSL and compared every recovered byte with the original. It rejected a tampered sample. | CNG and a separate AES-GCM implementation agree on the format and output for tested files. |
+| Key and nonce handling | Source review: a random 16-byte salt and 8-byte nonce prefix per file, a distinct 96-bit nonce per record, and a full 16-byte GCM tag. V1 derives a key with PBKDF2-HMAC-SHA256 at 600,000 iterations; v2 uses Argon2id version 1.3 with 64 MiB, three passes, and four lanes. | The intended parameters and record construction are visible in [`src/FileCipher.cpp`](../src/FileCipher.cpp). This is source review, not a formal proof. |
+| Project tests | 12/12 local Windows CTest targets passed with desktop enabled. File tests cover v1 and independent v2 fixtures, Unicode passwords, exact recovery, empty and multi-chunk files, wrong password, header and ciphertext edits, reordered and oversized records, final-tag edits, truncation, trailing bytes, cancellation, and overwrite refusal. The Argon2 library passes an [RFC 9106 known-answer vector](https://www.rfc-editor.org/rfc/rfc9106.html#section-5.3). | Expected behavior on those cases. Tests cannot establish resistance to every attack. Cross-platform v2 CI is pending. |
+| Separate implementation | [`tools/verify_ccf.py`](../tools/verify_ccf.py) decrypted v1 and v2 files using Python `cryptography` and `argon2-cffi`, comparing recovered bytes with the original. [`tools/ci_interop.py`](../tools/ci_interop.py) verified a fresh C++ v2 output, a separately generated fixed v2 fixture, and rejection of edited ciphertext. | C++ and a separate implementation agree on tested v1 and v2 outputs. It is not an independent security review. |
 | Static analysis | MSVC `/analyze /EHsc` built the file-cipher test target and full executable with no reported analysis warnings. | No issue detected by those analyzer rules on that build. It is not an audit. |
 | Cross-platform CI | The v1 core and compatibility fixture pass on Windows, macOS, and Ubuntu. Qt desktop build/smoke and preliminary archive creation pass on macOS and Ubuntu. | The same file format is readable by CNG and OpenSSL backends on tested CI platforms. Windows desktop interaction was checked locally; clean-system packaging and adversarial UI behavior remain open. |
-| Windows desktop interaction | A locally built Qt desktop app encrypted `tests/fixtures/v1_sample.bin`, decrypted the result, and produced matching SHA-256 hashes (`6465E15A96DD01A4911B9879A33315906E38F24F9218650C9CC35A03FA17FB62`). Its startup smoke test passes after the Windows platform plugin is copied beside the executable. | Confirms one complete UI round trip on Windows. It does not cover other filesystems, operating systems, or adversarial UI behavior. |
-| Preliminary Windows archive | CPack produced a ZIP with the app, Qt DLLs, transitive DLLs, and the platform plugin. The extracted executable returned success from `--smoke-test`. | Shows that this local archive can launch on the build machine. Clean-machine installation, notices, signing, and independent review remain open. |
+| Windows desktop interaction | The v2 Qt app encrypted and decrypted `tests/fixtures/v1_sample.bin` with the Unicode password `mémoire 水 2026`. Source and recovered SHA-256 hashes matched (`6465E15A96DD01A4911B9879A33315906E38F24F9218650C9CC35A03FA17FB62`), and the separate Python verifier decrypted the UI output. | Confirms a complete v2 UI round trip on Windows and agreement with the separate implementation. Other systems and adversarial UI behavior remain open. |
+| Preliminary Windows archive | CPack produced a ZIP with the app, Qt DLLs, transitive DLLs, the platform plugin, Argon2 DLL, and available vcpkg notices. The extracted current v2 executable returned success from `--smoke-test`. | Shows local packaging progress. Clean-machine installation, signing, and independent review remain open. |
 | Cancellation | File tests cancel encryption and decryption after one data record, require an explicit cancellation result, and check that neither a destination nor a temporary file remains. | Confirms ordinary cancellation cleanup for the tested path; process crashes and power loss still need a separate design. |
 
 Commands used:
@@ -28,13 +28,15 @@ ctest --test-dir build-cipher-v1 -C Release --output-on-failure
 cmake -S . -B build-cipher-analysis -G "Visual Studio 18 2026" -A x64 "-DCMAKE_CXX_FLAGS=/analyze /EHsc"
 cmake --build build-cipher-analysis --target codec_cipher file_cipher_tests --config Release
 python tools/verify_ccf.py encrypted.ccf original.bin
+python tools/make_v2_fixture.py --check
+python tools/ci_interop.py build-desktop-windows/Release/codec_cipher.exe
 ```
 
-The independent verifier requires the Python `cryptography` package and currently supports ASCII passwords so that password bytes match across Windows console code pages.
+The independent verifier requires the pinned packages in `tools/requirements-verify.txt`. It accepts ASCII passwords for v1 and exact UTF-8 passwords for v2. A fixed v2 fixture uses a public Unicode password; its deterministic salt and nonce are only for interoperability testing.
 
 ## Security limits
 
-- AES-256 has an estimated **maximum** 256-bit security strength under NIST's [key-management guidance](https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final). A password-derived key is limited by the unpredictability of the password. PBKDF2 slows guessing but cannot turn a weak password into a strong one. A password manager generated passphrase or random key material is needed for a strong offline-attack margin.
+- AES-256 has an estimated **maximum** 256-bit security strength under NIST's [key-management guidance](https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final). A password-derived key is limited by the unpredictability of the password. V1 PBKDF2 and v2 Argon2id slow guessing but cannot turn a weak password into a strong one. A password manager generated passphrase or random key material is needed for a strong offline-attack margin.
 - GCM's protection depends on nonce uniqueness; [NIST explicitly calls reuse dangerous](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38D.pdf). The code uses a fresh salt and nonce prefix per file and a record counter, but the randomness and whole-system behavior are not independently audited.
 - An encrypted file reveals its format and approximate size. A decrypted temporary file may survive a crash. A compromised computer or stolen password defeats this protection.
 - Microsoft validates cryptographic **modules**, not this application; [Microsoft's FIPS guidance](https://learn.microsoft.com/en-us/windows/security/security-foundations/certification/fips-140-validation) says application compliance requires its own assessment. No FIPS, CAVP, or independent security certification is claimed for Codec Cipher.

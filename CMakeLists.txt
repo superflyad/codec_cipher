@@ -11,6 +11,19 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(CODEC_CIPHER_BUILD_DESKTOP "Build the Qt desktop application" OFF)
 
+find_package(unofficial-argon2 CONFIG QUIET)
+if(TARGET unofficial::argon2::libargon2)
+    set(CODEC_ARGON2_TARGET unofficial::argon2::libargon2)
+else()
+    find_path(ARGON2_INCLUDE_DIR argon2.h REQUIRED)
+    find_library(ARGON2_LIBRARY NAMES argon2 REQUIRED)
+    add_library(codec_argon2 UNKNOWN IMPORTED)
+    set_target_properties(codec_argon2 PROPERTIES
+        IMPORTED_LOCATION "${ARGON2_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${ARGON2_INCLUDE_DIR}")
+    set(CODEC_ARGON2_TARGET codec_argon2)
+endif()
+
 add_executable(codec_cipher
     app/main.cpp
     src/ComplexityMetrics.cpp
@@ -35,6 +48,7 @@ add_executable(codec_cipher
 )
 
 target_include_directories(codec_cipher PRIVATE include)
+target_link_libraries(codec_cipher PRIVATE ${CODEC_ARGON2_TARGET})
 if(WIN32)
     target_link_libraries(codec_cipher PRIVATE bcrypt)
 else()
@@ -53,7 +67,7 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
         src/FileCipher.cpp
     )
     target_include_directories(codec_cipher_desktop PRIVATE include)
-    target_link_libraries(codec_cipher_desktop PRIVATE Qt6::Widgets Qt6::Concurrent)
+    target_link_libraries(codec_cipher_desktop PRIVATE Qt6::Widgets Qt6::Concurrent ${CODEC_ARGON2_TARGET})
     if(WIN32)
         target_link_libraries(codec_cipher_desktop PRIVATE bcrypt)
         if(TARGET Qt6::QWindowsIntegrationPlugin)
@@ -98,10 +112,10 @@ if(CODEC_CIPHER_BUILD_DESKTOP)
         install(TARGETS codec_cipher_desktop
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     endif()
-    install(FILES LICENSE README.md docs/file_cipher_v1.md docs/threat_model.md
+    install(FILES LICENSE README.md docs/file_cipher_v1.md docs/file_cipher_v2.md docs/threat_model.md
         DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/codec_cipher)
     if(VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)
-        foreach(dependency IN ITEMS qtbase double-conversion zlib md4c pcre2)
+        foreach(dependency IN ITEMS qtbase double-conversion zlib md4c pcre2 argon2)
             set(notice "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${dependency}/copyright")
             if(EXISTS "${notice}")
                 install(FILES "${notice}"
@@ -268,6 +282,7 @@ add_executable(file_cipher_tests
     src/FileCipher.cpp
 )
 target_include_directories(file_cipher_tests PRIVATE include)
+target_link_libraries(file_cipher_tests PRIVATE ${CODEC_ARGON2_TARGET})
 target_compile_definitions(file_cipher_tests PRIVATE CODEC_CIPHER_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 if(WIN32)
     target_link_libraries(file_cipher_tests PRIVATE bcrypt)

@@ -57,6 +57,8 @@ ProjectCodecCipher-*.tar.gz
 *.d
 
 # Temporary files and editor swaps
+__pycache__/
+*.py[cod]
 *.tmp
 *.temp
 *.bak

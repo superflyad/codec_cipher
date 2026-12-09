@@ -6,7 +6,7 @@ Codec Cipher is an experimental, early-stage C++ dimensional laboratory for expl
 
 **Experimental / early-stage.**
 
-Codec Cipher now has a first file-encryption prototype alongside the original dimensional laboratory. The prototype uses a reversible 4D byte transform and AES-256-GCM through Windows CNG or OpenSSL. The 4D transform has no established cryptographic strength; confidentiality and integrity depend on AES-GCM, the password, and the implementation. This code has not had an independent security audit.
+Codec Cipher now has a file-encryption prototype alongside the original dimensional laboratory. New files use the experimental v2 format with Argon2id password derivation; existing v1 files remain readable with PBKDF2. Both use a reversible 4D byte transform and AES-256-GCM through Windows CNG or OpenSSL. The 4D transform has no established cryptographic strength; confidentiality and integrity depend on AES-GCM, the password, and the implementation. This code has not had an independent security audit.
 
 ## Core Concept
 
@@ -48,12 +48,12 @@ Terminal application:
 - Expand visualization beyond the current ASCII and SVG prototypes.
 - Harden persistence formats as experiments become more complex.
 - Refine complexity and recovery difficulty metrics through research sessions.
-- Research stronger password derivation, portable crypto backends, and independent review of the file format.
+- Validate the v2 Argon2id implementation on every platform and obtain independent review of both file formats.
 - Build encoding, decoding, and further cipher research on traceable dimensional network experiments.
 
 ## Build Instructions
 
-Codec Cipher uses CMake and the C++ standard library. File encryption uses Windows CNG (`bcrypt`) on Windows and OpenSSL Crypto on macOS and Linux. Install OpenSSL development headers before building on macOS or Linux.
+Codec Cipher uses CMake and the C++ standard library. File encryption uses Windows CNG (`bcrypt`) on Windows, OpenSSL Crypto on macOS and Linux, and the Argon2 reference C library on every platform. Install OpenSSL and Argon2 development headers before building on macOS or Linux. The vcpkg manifest supplies Argon2 on Windows.
 
 The first desktop target uses Qt 6 Widgets and Concurrent. It is optional while the interface is being built:
 
@@ -68,7 +68,7 @@ Install Qt 6 development packages or set `CMAKE_PREFIX_PATH` to your Qt installa
 cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages
 ```
 
-For a pinned dependency set, `vcpkg.json` declares OpenSSL for macOS/Linux and an optional `desktop` feature for Qt. Configure with a vcpkg toolchain, `-DVCPKG_MANIFEST_FEATURES=desktop`, and `-DCODEC_CIPHER_BUILD_DESKTOP=ON` to use it.
+For a pinned dependency set, `vcpkg.json` declares Argon2 on every platform, OpenSSL for macOS/Linux, and an optional `desktop` feature for Qt. Configure with a vcpkg toolchain, `-DVCPKG_MANIFEST_FEATURES=desktop`, and `-DCODEC_CIPHER_BUILD_DESKTOP=ON` to use it. On Windows, the vcpkg toolchain is required for the documented dependency setup.
 
 ```bash
 cmake -S . -B build
@@ -107,7 +107,7 @@ Encrypt or decrypt any regular file with:
 
 On macOS or Linux, use `./build/codec_cipher encrypt input.bin input.ccf` and `./build/codec_cipher decrypt input.ccf recovered.bin`.
 
-The program prompts for a password (and confirmation while encrypting). Output files must not already exist. Use a long, unique password; losing it means losing access to the file. See [the file format and security notes](docs/file_cipher_v1.md) before relying on this prototype.
+The program prompts for a password (and confirmation while encrypting). Output files must not already exist. Use a long, unique password; losing it means losing access to the file. See the [v2 format](docs/file_cipher_v2.md), [v1 compatibility format](docs/file_cipher_v1.md), and security notes before relying on this prototype.
 
 For the evidence gathered so far and its limits, see [the security evidence report](docs/security_evidence.md). A separate Python verifier in `tools/verify_ccf.py` can compare a `.ccf` file with a known original using a second AES-GCM implementation.
 

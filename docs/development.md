@@ -1,10 +1,10 @@
 # Development Guide
 
-Codec Cipher is a CMake-based C++ project. The file-encryption prototype uses Windows CNG on Windows and OpenSSL Crypto on macOS and Linux. The optional desktop target uses Qt 6 Widgets and Concurrent. Distributions will need to satisfy Qt's applicable license and dependency-notice requirements. See the [desktop product roadmap](product_roadmap.md) for the remaining release gates.
+Codec Cipher is a CMake-based C++ project. The file-encryption prototype uses Windows CNG on Windows, OpenSSL Crypto on macOS and Linux, and Argon2 on all platforms. The optional desktop target uses Qt 6 Widgets and Concurrent. Distributions will need to satisfy Qt's applicable license and dependency-notice requirements. See the [desktop product roadmap](product_roadmap.md) for the remaining release gates.
 
 ## Local Build Commands
 
-From the repository root:
+From the repository root, after installing Argon2 development files (and OpenSSL on macOS/Linux):
 
 ```bash
 cmake -S . -B build
@@ -20,7 +20,7 @@ Run the application after a successful build:
 For multi-configuration generators such as Visual Studio, build a specific configuration and run the matching executable location:
 
 ```powershell
-cmake -S . -B build
+cmake -S . -B build "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
 cmake --build build --config Debug
 .\build\Debug\codec_cipher.exe
 ```
@@ -51,11 +51,11 @@ cmake --build build --config Debug
 4. Keep generated build files out of version control.
 5. Update `CMakeLists.txt` when adding new source files.
 
-The desktop target deliberately uses Qt; the file core uses Windows CNG or OpenSSL. Keep these dependencies pinned and documented.
+The desktop target deliberately uses Qt; the file core uses Windows CNG or OpenSSL plus Argon2. Keep these dependencies pinned and documented.
 
 ## Desktop preview archive
 
-Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, and available dependency notices from vcpkg. The macOS and Linux preview archives currently require Qt 6 and OpenSSL installed on the target system; self-contained packages remain a release gate. A successful build or archive does not establish a safe public release; see [product_roadmap.md](product_roadmap.md).
+Build the optional desktop target in Release mode, then run `cpack --config build-desktop/CPackConfig.cmake -C Release -B build-desktop/packages`. On Windows this creates a ZIP containing the executable, runtime DLLs, Qt's Windows platform plugin, and available dependency notices from vcpkg. The macOS and Linux preview archives currently require Qt 6, OpenSSL, and Argon2 installed on the target system; self-contained packages remain a release gate. A successful build or archive does not establish a safe public release; see [product_roadmap.md](product_roadmap.md).
 
 ## Directory Responsibilities
 

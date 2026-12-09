@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <system_error>
 #include <vector>
+#include <argon2.h>
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -31,11 +32,15 @@ namespace codec_cipher {
 
 namespace {
 
-constexpr std::size_t headerSize = 44;
+constexpr std::size_t v1HeaderSize = 44;
+constexpr std::size_t v2HeaderSize = 52;
 constexpr std::uint32_t chunkSize = 1024 * 1024;
 constexpr std::uint32_t iterations = 600000;
+constexpr std::uint32_t argonPasses = 3;
+constexpr std::uint32_t argonMemoryKiB = 65536;
+constexpr std::uint32_t argonLanes = 4;
 constexpr std::size_t tagSize = 16;
-using Header = std::array<std::uint8_t, headerSize>;
+using Header = std::vector<std::uint8_t>;
 
 #ifdef _WIN32
 void checked(NTSTATUS status, const char* operation) {
@@ -70,22 +75,32 @@ class AesGcm {
 public:
     AesGcm(const std::string& password, const Header& header) {
 #ifdef _WIN32
-        BCRYPT_ALG_HANDLE prf = nullptr;
-        checked(BCryptOpenAlgorithmProvider(&prf, BCRYPT_SHA256_ALGORITHM, nullptr,
-                                            BCRYPT_ALG_HANDLE_HMAC_FLAG), "SHA-256 provider failed");
-        try {
-            checked(BCryptDeriveKeyPBKDF2(prf,
-                    reinterpret_cast<PUCHAR>(const_cast<char*>(password.data())),
-                    static_cast<ULONG>(password.size()),
-                    const_cast<PUCHAR>(header.data() + 20), 16, iterations,
-                    secret_.data(), static_cast<ULONG>(secret_.size()), 0),
-                    "Password derivation failed");
-        } catch (...) {
+        if (header[8] == 2) {
+            if (argon2_hash(argonPasses, argonMemoryKiB, argonLanes,
+                    password.data(), password.size(), header.data() + 20, 16,
+                    secret_.data(), secret_.size(), nullptr, 0,
+                    Argon2_id, ARGON2_VERSION_13) != ARGON2_OK) {
+                SecureZeroMemory(secret_.data(), secret_.size());
+                throw std::runtime_error("Argon2id key derivation failed");
+            }
+        } else {
+            BCRYPT_ALG_HANDLE prf = nullptr;
+            checked(BCryptOpenAlgorithmProvider(&prf, BCRYPT_SHA256_ALGORITHM, nullptr,
+                                                BCRYPT_ALG_HANDLE_HMAC_FLAG), "SHA-256 provider failed");
+            try {
+                checked(BCryptDeriveKeyPBKDF2(prf,
+                        reinterpret_cast<PUCHAR>(const_cast<char*>(password.data())),
+                        static_cast<ULONG>(password.size()),
+                        const_cast<PUCHAR>(header.data() + 20), 16, iterations,
+                        secret_.data(), static_cast<ULONG>(secret_.size()), 0),
+                        "Password derivation failed");
+            } catch (...) {
+                BCryptCloseAlgorithmProvider(prf, 0);
+                SecureZeroMemory(secret_.data(), secret_.size());
+                throw;
+            }
             BCryptCloseAlgorithmProvider(prf, 0);
-            SecureZeroMemory(secret_.data(), secret_.size());
-            throw;
         }
-        BCryptCloseAlgorithmProvider(prf, 0);
 
         try {
             checked(BCryptOpenAlgorithmProvider(&algorithm_, BCRYPT_AES_ALGORITHM, nullptr, 0),
@@ -115,9 +130,18 @@ public:
             throw;
         }
 #else
-        if (PKCS5_PBKDF2_HMAC(password.data(), static_cast<int>(password.size()),
-                header.data() + 20, 16, iterations, EVP_sha256(),
-                static_cast<int>(secret_.size()), secret_.data()) != 1) {
+        if (header[8] == 2) {
+            if (argon2_hash(argonPasses, argonMemoryKiB, argonLanes,
+                    password.data(), password.size(), header.data() + 20, 16,
+                    secret_.data(), secret_.size(), nullptr, 0,
+                    Argon2_id, ARGON2_VERSION_13) != ARGON2_OK) {
+                OPENSSL_cleanse(secret_.data(), secret_.size());
+                throw std::runtime_error("Argon2id key derivation failed");
+            }
+        } else if (PKCS5_PBKDF2_HMAC(password.data(), static_cast<int>(password.size()),
+                       header.data() + 20, 16, iterations, EVP_sha256(),
+                       static_cast<int>(secret_.size()), secret_.data()) != 1) {
+            OPENSSL_cleanse(secret_.data(), secret_.size());
             throw std::runtime_error("Password derivation failed");
         }
 #endif
@@ -133,10 +157,10 @@ public:
         std::array<std::uint8_t, 12> nonce{};
         std::memcpy(nonce.data(), header.data() + 36, 8);
         put32(nonce.data() + 8, index);
-        std::array<std::uint8_t, headerSize + 9> aad{};
-        std::memcpy(aad.data(), header.data(), headerSize);
-        put32(aad.data() + headerSize, index);
-        put32(aad.data() + headerSize + 4, originalLength);
+        std::vector<std::uint8_t> aad(header.size() + 9);
+        std::memcpy(aad.data(), header.data(), header.size());
+        put32(aad.data() + header.size(), index);
+        put32(aad.data() + header.size() + 4, originalLength);
         aad.back() = originalLength == 0 ? 1 : 0;
 #ifdef _WIN32
         BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO auth;
@@ -227,24 +251,64 @@ private:
     std::array<std::uint8_t, 32> secret_{};
 };
 
-Header newHeader() {
-    Header h{};
+bool validUtf8(const std::string& value) {
+    for (std::size_t i = 0; i < value.size();) {
+        const auto first = static_cast<std::uint8_t>(value[i]);
+        if (first < 0x80) { ++i; continue; }
+        unsigned followers = 0;
+        if (first >= 0xc2 && first <= 0xdf) followers = 1;
+        else if (first >= 0xe0 && first <= 0xef) followers = 2;
+        else if (first >= 0xf0 && first <= 0xf4) followers = 3;
+        else return false;
+        if (value.size() - i <= followers) return false;
+        const auto second = static_cast<std::uint8_t>(value[i + 1]);
+        if (second < 0x80 || second > 0xbf ||
+            (first == 0xe0 && second < 0xa0) ||
+            (first == 0xed && second > 0x9f) ||
+            (first == 0xf0 && second < 0x90) ||
+            (first == 0xf4 && second > 0x8f)) return false;
+        for (unsigned j = 2; j <= followers; ++j) {
+            const auto continuation = static_cast<std::uint8_t>(value[i + j]);
+            if (continuation < 0x80 || continuation > 0xbf) return false;
+        }
+        i += followers + 1;
+    }
+    return true;
+}
+
+Header newHeader(std::uint8_t version) {
+    Header h(version == 2 ? v2HeaderSize : v1HeaderSize);
     constexpr std::uint8_t magic[8] = {'C', 'C', 'F', 'I', 'L', 'E', '1', 0};
     std::memcpy(h.data(), magic, 8);
-    h[8] = 1; // format version
+    h[6] = version == 2 ? '2' : '1';
+    h[8] = version;
     h[9] = 4; // four-dimensional vertex transform
-    h[10] = 1; // PBKDF2-HMAC-SHA256
-    put32(h.data() + 12, iterations);
+    h[10] = version == 2 ? 2 : 1; // Argon2id or PBKDF2-HMAC-SHA256
+    put32(h.data() + 12, version == 2 ? argonPasses : iterations);
     put32(h.data() + 16, chunkSize);
     randomBytes(h.data() + 20, 24); // independent 16-byte salt and 8-byte nonce prefix
+    if (version == 2) {
+        put32(h.data() + 44, argonMemoryKiB);
+        put32(h.data() + 48, argonLanes);
+    }
     return h;
 }
 
 void validateHeader(const Header& h) {
-    constexpr std::uint8_t magic[8] = {'C', 'C', 'F', 'I', 'L', 'E', '1', 0};
-    if (std::memcmp(h.data(), magic, 8) != 0 || h[8] != 1 || h[9] != 4 ||
-        h[10] != 1 || h[11] != 0 || get32(h.data() + 12) != iterations ||
-        get32(h.data() + 16) != chunkSize) {
+    constexpr std::uint8_t v1Magic[8] = {'C', 'C', 'F', 'I', 'L', 'E', '1', 0};
+    constexpr std::uint8_t v2Magic[8] = {'C', 'C', 'F', 'I', 'L', 'E', '2', 0};
+    const bool v1 = h.size() == v1HeaderSize &&
+                    std::memcmp(h.data(), v1Magic, 8) == 0 && h[8] == 1 &&
+                    h[9] == 4 && h[10] == 1 && h[11] == 0 &&
+                    get32(h.data() + 12) == iterations && get32(h.data() + 16) == chunkSize;
+    const bool v2 = h.size() == v2HeaderSize &&
+                    std::memcmp(h.data(), v2Magic, 8) == 0 && h[8] == 2 &&
+                    h[9] == 4 && h[10] == 2 && h[11] == 0 &&
+                    get32(h.data() + 12) == argonPasses &&
+                    get32(h.data() + 16) == chunkSize &&
+                    get32(h.data() + 44) == argonMemoryKiB &&
+                    get32(h.data() + 48) == argonLanes;
+    if (!v1 && !v2) {
         throw std::runtime_error("Unsupported or damaged file header");
     }
 }
@@ -398,11 +462,17 @@ void encryptFile(const std::filesystem::path& input,
                  const std::string& password,
                  const FileOperationOptions& options) {
     validateRequest(input, output, password);
+    if (options.formatVersion != 1 && options.formatVersion != 2) {
+        throw std::invalid_argument("Unsupported output format version");
+    }
+    if (options.formatVersion == 2 && !validUtf8(password)) {
+        throw std::invalid_argument("Version 2 password must be valid UTF-8");
+    }
     checkCancellation(options);
     const std::uint64_t total = std::filesystem::file_size(input);
     std::ifstream in(input, std::ios::binary);
     if (!in) throw std::runtime_error("Could not open input file");
-    const Header header = newHeader();
+    const Header header = newHeader(options.formatVersion);
     AesGcm cipher(password, header);
     TemporaryOutput out(output);
     reportProgress(options, 0, total);
@@ -457,14 +527,25 @@ void decryptFile(const std::filesystem::path& input,
     const std::uint64_t total = std::filesystem::file_size(input);
     std::ifstream in(input, std::ios::binary);
     if (!in) throw std::runtime_error("Could not open input file");
-    Header header{};
-    readExact(in, header.data(), header.size());
+    std::array<std::uint8_t, 8> prefix{};
+    readExact(in, prefix.data(), prefix.size());
+    const std::size_t headerLength = std::memcmp(prefix.data(), "CCFILE1", 7) == 0 && prefix[7] == 0
+        ? v1HeaderSize
+        : (std::memcmp(prefix.data(), "CCFILE2", 7) == 0 && prefix[7] == 0
+            ? v2HeaderSize : 0);
+    if (!headerLength) throw std::runtime_error("Unsupported or damaged file header");
+    Header header(headerLength);
+    std::memcpy(header.data(), prefix.data(), prefix.size());
+    readExact(in, header.data() + prefix.size(), header.size() - prefix.size());
     validateHeader(header);
+    if (header[8] == 2 && !validUtf8(password)) {
+        throw std::invalid_argument("Version 2 password must be valid UTF-8");
+    }
     AesGcm cipher(password, header);
     TemporaryOutput out(output);
     reportProgress(options, 0, total);
     std::uint64_t index = 0;
-    std::uint64_t done = headerSize;
+    std::uint64_t done = header.size();
     for (;;) {
         checkCancellation(options);
         std::array<std::uint8_t, 4> length{};

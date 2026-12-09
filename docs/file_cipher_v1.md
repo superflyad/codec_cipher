@@ -1,6 +1,6 @@
 # Project Codec Cipher: file format v1
 
-This is the first arbitrary-file prototype for conventional Windows, macOS, and Linux computers. It handles bytes, including empty files and files larger than one chunk, without interpreting their file type. It is an experiment, not an audited encryption product.
+This is the first arbitrary-file prototype for conventional Windows, macOS, and Linux computers. It handles bytes, including empty files and files larger than one chunk, without interpreting their file type. New encryption uses [format v2](file_cipher_v2.md) by default; this document describes the still-supported v1 format. The product remains experimental and unaudited.
 
 See [the current security evidence](security_evidence.md) for verification results and outstanding work.
 
@@ -32,7 +32,7 @@ The requested output path is created only after all tags and the final record ve
 
 ## Security boundaries
 
-- A strong, unique password matters. PBKDF2 slows password guessing but does not make a weak password strong. A memory-hard KDF such as Argon2id is a research priority for a later format version.
+- A strong, unique password matters. PBKDF2 slows password guessing but does not make a weak password strong. Format v2 uses Argon2id for new files; existing v1 files retain PBKDF2.
 - File names, paths, approximate length, modification times, and temporary-file activity are not hidden. The `.ccf` file reveals the format header and padded record sizes.
 - AES-GCM nonce uniqueness is required. The random salt creates a new derived key per file; the random nonce prefix and incrementing index give unique nonces within a file. Never manually reuse a derived key and nonce pair in another implementation.
 - Authentication detects wrong passwords and file tampering. It does not protect a machine whose password, process memory, or decrypted output is already compromised.
@@ -46,4 +46,4 @@ The requested output path is created only after all tags and the final record ve
 
 The file API accepts an optional progress callback and cooperative cancellation flag. Progress is reported after each authenticated record in input bytes. Cancellation throws `Operation cancelled` and removes the temporary output on ordinary exit; it does not solve the crash-remnant risk described in the threat model. Neither option changes the v1 on-disk format.
 
-The optional [`tools/verify_ccf.py`](../tools/verify_ccf.py) reads the format with Python's `cryptography` package instead of Windows CNG and compares decrypted bytes directly with a known original. Run `python tools/verify_ccf.py encrypted.ccf original.bin`; it prompts for the password and writes no plaintext file. This checks interoperability, not resistance to attacks. The verifier currently accepts ASCII passwords so its password bytes match the Windows CLI on every console code page.
+The optional [`tools/verify_ccf.py`](../tools/verify_ccf.py) reads v1 and v2 with Python's `cryptography` and `argon2-cffi` packages and compares decrypted bytes directly with a known original. Run `python tools/verify_ccf.py encrypted.ccf original.bin`; it prompts for the password and writes no plaintext file. This checks interoperability, not resistance to attacks. The verifier accepts ASCII passwords for v1 and exact UTF-8 passwords for v2.

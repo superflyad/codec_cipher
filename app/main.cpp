@@ -6,11 +6,14 @@
 #include "TerminalView.h"
 
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
+#include <cstring>
 #ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -21,6 +24,37 @@
 #endif
 
 namespace {
+#ifdef _WIN32
+class ConsolePasswordEncoding {
+public:
+    explicit ConsolePasswordEncoding(bool utf8) {
+        DWORD mode = 0;
+        if (!utf8 || !GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode)) return;
+        previous_ = GetConsoleCP();
+        if (!previous_ || !SetConsoleCP(CP_UTF8)) {
+            throw std::runtime_error("Could not select UTF-8 console input");
+        }
+        changed_ = true;
+    }
+
+    ~ConsolePasswordEncoding() {
+        if (changed_) SetConsoleCP(previous_);
+    }
+
+private:
+    UINT previous_ = 0;
+    bool changed_ = false;
+};
+
+bool isV2Input(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    char prefix[8]{};
+    in.read(prefix, sizeof(prefix));
+    return in.gcount() == sizeof(prefix) &&
+           std::memcmp(prefix, "CCFILE2\0", sizeof(prefix)) == 0;
+}
+#endif
+
 std::string readLine(const std::string& prompt) {
     std::cout << prompt;
     std::string value;
@@ -169,6 +203,9 @@ int main(int argc, char* argv[]) {
             return 2;
         }
         try {
+#ifdef _WIN32
+            ConsolePasswordEncoding passwordEncoding(encrypt || isV2Input(argv[2]));
+#endif
             const std::string password = readPassword("Password: ");
             if (encrypt) {
                 const std::string confirmation = readPassword("Confirm password: ");

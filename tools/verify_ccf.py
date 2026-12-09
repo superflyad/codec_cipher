@@ -1,6 +1,6 @@
 """Independently verify a v1 .ccf file against a known original.
 
-Requires the third-party Python ``cryptography`` package. This is an
+Requires the third-party Python ``cryptography`` and ``argon2-cffi`` packages. This is an
 interoperability check using its AES-GCM implementation; it is not a security
 audit. No decrypted output file is written.
 """
@@ -13,8 +13,10 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from argon2.low_level import Type, hash_secret_raw
 
-HEADER_SIZE = 44
+V1_HEADER_SIZE = 44
+V2_HEADER_SIZE = 52
 CHUNK_SIZE = 1024 * 1024
 ITERATIONS = 600000
 
@@ -39,15 +41,30 @@ def inverse_4d(data):
 
 def verify(ccf_path, original_path, password):
     with Path(ccf_path).open("rb") as encrypted, Path(original_path).open("rb") as original:
-        header = read_exact(encrypted, HEADER_SIZE)
-        if (header[:8] != b"CCFILE1\0" or header[8:12] != bytes((1, 4, 1, 0))
-                or struct.unpack_from("<II", header, 12) != (ITERATIONS, CHUNK_SIZE)):
+        prefix = read_exact(encrypted, 8)
+        if prefix == b"CCFILE1\0":
+            header = prefix + read_exact(encrypted, V1_HEADER_SIZE - 8)
+            version = 1
+        elif prefix == b"CCFILE2\0":
+            header = prefix + read_exact(encrypted, V2_HEADER_SIZE - 8)
+            version = 2
+        else:
             raise ValueError("unsupported or damaged header")
-        # The C++ CLI currently reads password bytes in the console code page.
-        # ASCII gives the same bytes in both programs.
-        key = hashlib.pbkdf2_hmac(
-            "sha256", password.encode("ascii"), header[20:36], ITERATIONS, dklen=32
-        )
+        if version == 1:
+            if (header[8:12] != bytes((1, 4, 1, 0)) or
+                    struct.unpack_from("<II", header, 12) != (ITERATIONS, CHUNK_SIZE)):
+                raise ValueError("unsupported or damaged header")
+            key = hashlib.pbkdf2_hmac(
+                "sha256", password.encode("ascii"), header[20:36], ITERATIONS, dklen=32
+            )
+        else:
+            if (header[8:12] != bytes((2, 4, 2, 0)) or
+                    struct.unpack_from("<II", header, 12) != (3, CHUNK_SIZE) or
+                    struct.unpack_from("<II", header, 44) != (65536, 4)):
+                raise ValueError("unsupported or damaged header")
+            key = hash_secret_raw(password.encode("utf-8"), header[20:36],
+                                  time_cost=3, memory_cost=65536, parallelism=4,
+                                  hash_len=32, type=Type.ID, version=19)
         aes = AESGCM(key)
         index = 0
         while True:
@@ -76,6 +93,8 @@ def main():
     if len(sys.argv) != 3:
         print("Usage: python tools/verify_ccf.py <encrypted.ccf> <original-file>", file=sys.stderr)
         return 2
+    if not sys.stdin.isatty():
+        sys.stdin.reconfigure(encoding="utf-8")
     password = getpass.getpass("Password: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\r\n")
     try:
         if verify(sys.argv[1], sys.argv[2], password):

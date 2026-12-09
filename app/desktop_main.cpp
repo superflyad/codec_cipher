@@ -81,6 +81,8 @@ public:
         password_ = new QLineEdit(center);
         password_->setEchoMode(QLineEdit::Password);
         password_->setAccessibleName("Password");
+        password_->setAccessibleDescription("Version 2 uses the exact Unicode characters entered; visually similar characters can differ.");
+        password_->setToolTip("Version 2 uses exact Unicode characters. Visually similar characters can differ.");
         form->addRow("Password", password_);
         confirm_ = new QLineEdit(center);
         confirm_->setEchoMode(QLineEdit::Password);
@@ -159,16 +161,23 @@ private:
             QMessageBox::warning(this, "Passwords differ", "The two passwords do not match.");
             return;
         }
-        for (const QChar character : passwordText) {
-            if (character.unicode() > 0x7f) {
-                QMessageBox::warning(this, "Password encoding",
-                                     "Version 1 accepts ASCII passwords only so files work across platforms.");
-                return;
-            }
-        }
         if (!QFileInfo::exists(inputText)) {
             QMessageBox::warning(this, "Input missing", "The input file does not exist.");
             return;
+        }
+        if (!encrypt) {
+            QFile inputFile(inputText);
+            if (inputFile.open(QIODevice::ReadOnly) &&
+                inputFile.read(8) == QByteArray("CCFILE1\0", 8)) {
+                for (const QChar character : passwordText) {
+                    if (character.unicode() > 0x7f) {
+                        QMessageBox::warning(this, "Version 1 password encoding",
+                                             "This desktop app accepts ASCII passwords for legacy v1 files."
+                                             " Use the original command-line environment for a legacy non-ASCII password.");
+                        return;
+                    }
+                }
+            }
         }
         if (QFileInfo::exists(outputText)) {
             QMessageBox::warning(this, "Output exists", "Choose a new output filename. Existing files are never replaced.");
