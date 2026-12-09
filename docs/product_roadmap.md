@@ -18,7 +18,8 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 - [x] Prepared an [independent review brief](independent_review_brief.md) with exact source scope, attack questions, reproduction material, and requested finding format. External review remains open.
 - [x] Added full-file authentication before creating plaintext output and reauthentication during writing; Windows/macOS/Ubuntu core CI pass. Crash cleanup during the writing pass remains open.
 - [x] Enabled private vulnerability reporting for the repository and added a [security policy](../SECURITY.md) for confidential findings.
-- [ ] Complete cross-platform desktop interaction and packaging; validate cancellation and progress on every supported system.
+- [x] Automated Qt interaction tests passed on Windows, macOS, and Ubuntu: multi-record binary recovery with a Unicode password, paths beginning with spaces, visible partial progress, wrong-password refusal, and UI cancellation with temporary-file cleanup.
+- [ ] Complete accessibility, generated-password, and broader UI failure-path testing; finish release packaging.
 - [ ] Independent security review and release packaging.
 
 ## Gate 1: portable and compatible core
@@ -55,7 +56,7 @@ Target: a cross-platform desktop application for Windows, macOS, and Linux that 
 
 ## Immediate work
 
-1. Add automated desktop interaction gates on Windows, macOS, and Linux, including Unicode passwords, progress, cancellation, and path edge cases.
+1. Test generated-password handling, keyboard navigation, screen-reader labels, and more UI failure paths on every supported platform.
 2. Design crash-safe handling for plaintext temporary files, then test interrupted writes and hostile local filesystems.
 3. Extend fuzzing into the full decrypt path and run a longer parser campaign.
 4. Finish clean-system packaging on all three platforms, including dependency notices and release checksums, then obtain independent security review.

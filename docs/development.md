@@ -53,6 +53,8 @@ cmake --build build --config Debug
 
 The desktop target deliberately uses Qt; the file core uses Windows CNG or OpenSSL plus Argon2. Keep these dependencies pinned and documented.
 
+With a desktop build configured, run the automated UI round trip and launch smoke test with `ctest --test-dir build-desktop -C Release -R '^desktop_' --output-on-failure`. The UI test drives the actual Qt window under the platform plugin selected by CTest.
+
 ## File-format fuzzing
 
 On Linux with Clang, OpenSSL, and Argon2 development packages installed, run the shared framing parser under libFuzzer and the address and undefined-behavior sanitizers:
